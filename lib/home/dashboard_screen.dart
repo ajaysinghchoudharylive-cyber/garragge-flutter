@@ -4,6 +4,8 @@ import 'package:carsbuzz/carlisting/car_api.dart';
 import 'package:carsbuzz/carlisting/car_listing_screen.dart';
 import 'package:carsbuzz/home/city_selection_sheet.dart';
 import 'package:carsbuzz/home/dashboard_repository.dart';
+import 'package:carsbuzz/home/news_categories.dart';
+import 'package:carsbuzz/home/news_screen.dart';
 import 'package:carsbuzz/notifications/notifications_screen.dart';
 import 'package:carsbuzz/home/widgets/find_cars_card.dart';
 import 'package:carsbuzz/models/car_brand_model.dart';
@@ -473,8 +475,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
   }
 
   Widget _buildNews() {
-    final categories =
-        _newsCategories.where((c) => _news.any((n) => c.matches(n))).toList();
+    final categories = availableNewsCategories(_news);
     final selected = _newsCategory < categories.length ? categories[_newsCategory] : null;
     final filtered = selected == null ? _news : _news.where(selected.matches).toList();
     final preview = filtered.take(4).toList();
@@ -501,8 +502,10 @@ class _DashboardScreenState extends State<DashboardScreen> {
                         fontSize: 10, fontWeight: FontWeight.w700, color: Color(0xFF0D9488))),
               ),
               const Spacer(),
-              InkWell(
-                onTap: () => _openUrl('${AppUrls.newsWebBase}/news'),
+              if (_news.length > 4) InkWell(
+                onTap: () => Navigator.of(context).push(
+                  MaterialPageRoute(builder: (_) => const NewsScreen()),
+                ),
                 child: const Padding(
                   padding: EdgeInsets.all(4),
                   child: Text('View All',
@@ -619,36 +622,6 @@ class _DashboardScreenState extends State<DashboardScreen> {
     );
   }
 }
-
-/// News category chips (Android NewsFilterAdapter.DEFAULT_CATEGORIES).
-class _NewsCategory {
-  final String id;
-  final String title;
-  final Color color;
-  final List<String> aliases;
-
-  const _NewsCategory(this.id, this.title, this.color, [this.aliases = const []]);
-
-  bool matches(NewsItem item) {
-    if (id == 'ALL') return true;
-    final cat = item.categoryId?.trim().toLowerCase();
-    if (cat == null || cat.isEmpty) return false;
-    if (cat == id.toLowerCase()) return true;
-    return aliases.any((a) => cat.contains(a.toLowerCase()));
-  }
-}
-
-const _newsCategories = [
-  _NewsCategory('ALL', 'All News', Color(0xFF2563EB)),
-  _NewsCategory('cat_car_tips', 'Car Tips', Color(0xFF059669), ['tips', 'car_tips']),
-  _NewsCategory('cat_ev_news', 'EV News', Color(0xFF0284C7), ['ev', 'ev_news']),
-  _NewsCategory(
-      'cat_expert_reviews', 'Expert Reviews', Color(0xFF6D28D9), ['expert_reviews', 'reviews']),
-  _NewsCategory('cat_industry', 'Industry News', Color(0xFF1E293B), ['industry']),
-  _NewsCategory(
-      'cat_new_launches', 'New Launches', Color(0xFFEA580C), ['launches', 'new_launches']),
-  _NewsCategory('cat_user_reviews', 'User Reviews', Color(0xFFE11D48), ['user_reviews']),
-];
 
 /// Top banner carousel (dashboard_banner.xml): 175dp card, radius 12, dots below, auto-advance
 /// every 5 s.
