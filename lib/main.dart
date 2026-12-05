@@ -1,6 +1,7 @@
 import 'package:carsbuzz/auth/auth_wrapper.dart';
 import 'package:carsbuzz/network/device_token_sync.dart';
 import 'package:carsbuzz/network/firebase_service.dart';
+import 'package:carsbuzz/network/news_push_service.dart';
 import 'package:carsbuzz/network/session_events.dart';
 import 'package:carsbuzz/theme/app_colors.dart';
 import 'package:firebase_core/firebase_core.dart';
@@ -15,6 +16,7 @@ Future<void> main() async {
     // push notifications could never work against the real Firebase project.)
     await Firebase.initializeApp();
     await FirebaseService.init();
+    await NewsPushService.instance.init();
     await DeviceTokenSync.init();
   } catch (e) {
     debugPrint('Firebase initialization failed: $e');
@@ -41,6 +43,7 @@ class MyApp extends StatelessWidget {
   Widget build(BuildContext context) {
     return MaterialApp(
       navigatorKey: SessionEvents.navigatorKey,
+      scaffoldMessengerKey: NewsPushService.messengerKey,
       title: 'Garragge',
       debugShowCheckedModeBanner: false,
       theme: ThemeData(

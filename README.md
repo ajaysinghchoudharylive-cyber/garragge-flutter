@@ -2,6 +2,14 @@
 
 A new Flutter project.
 
+## News notifications
+
+The app subscribes to the Firebase `news` topic and opens the published article when a news
+notification is tapped. Delivery requires notification permission, backend news publishing with
+`NEWS_PUSH_ENABLED=true`, and matching Firebase project configuration. For iOS, enable Push
+Notifications for the app identifier, configure APNs credentials in Firebase, and use provisioning
+profiles with the appropriate APNs environment.
+
 ## Getting Started
 
 This project is a starting point for a Flutter application.
