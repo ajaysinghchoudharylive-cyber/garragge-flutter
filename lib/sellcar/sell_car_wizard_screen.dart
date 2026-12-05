@@ -1,10 +1,12 @@
 import 'package:carsbuzz/login/login_screen.dart';
 import 'package:carsbuzz/login/login_session.dart';
 import 'package:carsbuzz/models/car_brand_model.dart';
+import 'package:carsbuzz/more/plans_screen.dart';
 import 'package:carsbuzz/sellcar/screens/sell_model_screen.dart';
 import 'package:carsbuzz/sellcar/screens/sell_upload_photos_screen.dart';
 import 'package:carsbuzz/sellcar/sell_car_flow.dart';
 import 'package:carsbuzz/sellcar/widgets/sell_ui.dart';
+import 'package:carsbuzz/services/account_features_api.dart';
 import 'package:carsbuzz/theme/app_colors.dart';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
@@ -617,18 +619,36 @@ class _SellCarWizardScreenState extends State<SellCarWizardScreen> {
 }
 
 /// "Upload limit reached" dialog (Android shows the same title).
-Future<void> showUploadLimitDialog(BuildContext context, String? message) {
-  return showDialog<void>(
+Future<void> showUploadLimitDialog(BuildContext context, String? message) async {
+  bool boostEnabled = false;
+  bool settingsError = false;
+  try {
+    boostEnabled = (await AccountFeaturesApi.flags()).boost;
+  } catch (_) {
+    settingsError = true;
+  }
+  if (!context.mounted) return;
+  final openPlans = await showDialog<bool>(
     context: context,
     builder: (ctx) => AlertDialog(
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
       title: const Text('Upload limit reached',
           style: TextStyle(fontWeight: FontWeight.w700, fontSize: 18)),
-      content: Text(message ??
-          "You've used your free car ads for this month. Upgrade to post more."),
+      content: Text(settingsError
+          ? 'You have reached the upload limit. Feature settings could not be loaded; please try again.'
+          : boostEnabled
+              ? (message ?? "You've used your free car ads for this month. Upgrade to post more.")
+              : "You've used your free car ads for this month."),
       actions: [
         TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('OK')),
+        if (boostEnabled)
+          TextButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('View plans')),
       ],
     ),
   );
+  if (openPlans == true && context.mounted) {
+    await Navigator.of(context).push(MaterialPageRoute(
+      builder: (_) => const PlansScreen(planType: 'car_upload'),
+    ));
+  }
 }
