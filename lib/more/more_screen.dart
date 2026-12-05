@@ -5,7 +5,12 @@ import 'package:carsbuzz/login/login_screen.dart';
 import 'package:carsbuzz/login/login_session.dart';
 import 'package:carsbuzz/login/otp_screen.dart';
 import 'package:carsbuzz/myads/my_ads_screen.dart';
+import 'package:carsbuzz/more/leads_screen.dart';
+import 'package:carsbuzz/more/orders_screen.dart';
+import 'package:carsbuzz/more/plans_screen.dart';
+import 'package:carsbuzz/more/subscriptions_screen.dart';
 import 'package:carsbuzz/notifications/notifications_screen.dart';
+import 'package:carsbuzz/services/account_features_api.dart';
 import 'package:carsbuzz/storage/app_shared_preferences.dart';
 import 'package:carsbuzz/theme/app_colors.dart';
 import 'package:carsbuzz/widgets/app_ui.dart';
@@ -32,6 +37,12 @@ class _MoreScreenState extends State<MoreScreen> {
   String _phone = '';
   String _version = '';
   int _unread = 0;
+  AccountFeatures? _features;
+  bool _featuresError = false;
+  bool _ordersAvailable = false;
+  bool _subscriptionsAvailable = false;
+  bool _ordersError = false;
+  bool _subscriptionsError = false;
   final GlobalKey _updateBannerKey = GlobalKey();
 
   @override
@@ -51,7 +62,51 @@ class _MoreScreenState extends State<MoreScreen> {
       _phone = prefs.getString('phone_number') ?? '';
       _version = info.version;
     });
-    if (loggedIn) _loadUnread();
+    if (loggedIn) {
+      _loadUnread();
+      _loadAccountFeatures();
+    }
+  }
+
+  Future<void> _loadAccountFeatures() async {
+    await Future.wait([_loadFlags(), _loadOrders(), _loadSubscriptions()]);
+  }
+
+  Future<void> _loadFlags() async {
+    try {
+      final flags = await AccountFeaturesApi.flags();
+      if (mounted) setState(() { _features = flags; _featuresError = false; });
+    } catch (_) {
+      if (mounted) setState(() { _features = null; _featuresError = true; });
+    }
+  }
+
+  Future<void> _loadOrders() async {
+    try {
+      final orders = await AccountFeaturesApi.orders();
+      if (mounted) setState(() { _ordersAvailable = orders.isNotEmpty; _ordersError = false; });
+    } catch (_) {
+      if (mounted) setState(() { _ordersAvailable = true; _ordersError = true; });
+    }
+  }
+
+  Future<void> _loadSubscriptions() async {
+    try {
+      final subscriptions = await AccountFeaturesApi.subscriptions();
+      if (mounted) {
+        setState(() {
+          _subscriptionsAvailable = subscriptions.any(AccountFeaturesApi.canCancel);
+          _subscriptionsError = false;
+        });
+      }
+    } catch (_) {
+      if (mounted) setState(() { _subscriptionsAvailable = true; _subscriptionsError = true; });
+    }
+  }
+
+  Future<void> _openAccountScreen(Widget screen) async {
+    await Navigator.of(context).push(MaterialPageRoute(builder: (_) => screen));
+    if (mounted) await _loadAccountFeatures();
   }
 
   /// Android MeViewModel.unreadNotificationCount -> tvNotificationCount badge.
@@ -231,10 +286,6 @@ class _MoreScreenState extends State<MoreScreen> {
 
   // ── Logged in (fragment_profile.xml) ───────────────────────────────────────────────────────
   //
-  // The iOS app has no Leads / New Stocks screens, so this is the Android layout for
-  // "onlyMyAdsInDashboard" (both cards disabled): one "My Ads & Settings" heading, with My Ads
-  // shown as a row above Privacy and Legal.
-
   static const _black = Colors.black;
   static const _subtitle = AppColors.accountSubtitle; // account_text_subtitle
   static const _badgeBlue = AppColors.brandBlue; // account_verified_badge #4169E1
@@ -408,8 +459,55 @@ class _MoreScreenState extends State<MoreScreen> {
         children: [
           _row('ic_car', const Color(0xFFEBF5FF), _badgeBlue, 'My Ads',
               'Manage your car advertisements', () {
-            Navigator.of(context).push(MaterialPageRoute(builder: (_) => const MyAdsScreen()));
+            _openAccountScreen(const MyAdsScreen());
           }),
+          if (_features?.leads == true) ...[
+            _divider(),
+            ListTile(
+              leading: const Icon(Icons.people_outline, color: _badgeBlue),
+              title: const Text('My Leads'),
+              subtitle: const Text('Buyer enquiries for your cars'),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () => _openAccountScreen(const LeadsScreen()),
+            ),
+          ],
+          if (_features?.boost == true) ...[
+            _divider(),
+            ListTile(
+              leading: const Icon(Icons.workspace_premium_outlined, color: _badgeBlue),
+              title: const Text('Dealer plans'),
+              subtitle: const Text('See available subscription plans'),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () => _openAccountScreen(const PlansScreen(planType: 'dealer')),
+            ),
+          ],
+          if (_ordersAvailable) ...[
+            _divider(),
+            ListTile(
+              leading: const Icon(Icons.receipt_long_outlined, color: _badgeBlue),
+              title: const Text('Payment history'),
+              subtitle: _ordersError ? const Text('Could not load. Tap to retry.') : null,
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () => _openAccountScreen(const OrdersScreen()),
+            ),
+          ],
+          if (_subscriptionsAvailable) ...[
+            _divider(),
+            ListTile(
+              leading: const Icon(Icons.autorenew, color: _badgeBlue),
+              title: const Text('Manage subscriptions'),
+              subtitle: _subscriptionsError ? const Text('Could not load. Tap to retry.') : null,
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () => _openAccountScreen(const SubscriptionsScreen()),
+            ),
+          ],
+          if (_featuresError) ...[
+            _divider(),
+            ListTile(
+              title: const Text('Could not load feature settings'),
+              trailing: TextButton(onPressed: _loadFlags, child: const Text('Retry')),
+            ),
+          ],
           _divider(),
           _row('ic_privacy_policy', const Color(0xFFF5F3FF), const Color(0xFF8B5CF6), 'Privacy',
               'Manage your privacy settings', () => _open(AppUrls.privacy)),
