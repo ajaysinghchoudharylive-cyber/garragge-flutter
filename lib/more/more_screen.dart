@@ -1,3 +1,4 @@
+import 'package:carsbuzz/network/device_token_sync.dart';
 import 'package:carsbuzz/auth/firebase_auth_service.dart';
 import 'package:carsbuzz/carlisting/car_api.dart';
 import 'package:carsbuzz/login/login_screen.dart';
@@ -119,6 +120,7 @@ class _MoreScreenState extends State<MoreScreen> {
     await prefs.remove('first_name');
     await prefs.remove('last_name');
     await FirebaseAuthService.signOut();
+    await DeviceTokenSync.syncCurrent();
     widget.onLoggedOut();
   }
 
