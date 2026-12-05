@@ -9,6 +9,10 @@ notification is tapped. Delivery requires notification permission, backend news 
 `NEWS_PUSH_ENABLED=true`, and matching Firebase project configuration. For iOS, enable Push
 Notifications for the app identifier, configure APNs credentials in Firebase, and use provisioning
 profiles with the appropriate APNs environment.
+The iOS build embeds `NewsNotificationService`, which downloads and attaches a published news
+image; its bundle identifier also needs to be included in the signing setup. If an image is
+unavailable, the notification still displays its text. On Android the image appears in the
+expanded notification when the device can download it.
 
 ## Getting Started
 
