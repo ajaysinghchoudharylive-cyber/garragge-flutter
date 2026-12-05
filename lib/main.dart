@@ -1,4 +1,5 @@
 import 'package:carsbuzz/auth/auth_wrapper.dart';
+import 'package:carsbuzz/network/device_token_sync.dart';
 import 'package:carsbuzz/network/firebase_service.dart';
 import 'package:carsbuzz/network/news_push_service.dart';
 import 'package:carsbuzz/network/session_events.dart';
@@ -16,6 +17,7 @@ Future<void> main() async {
     await Firebase.initializeApp();
     await FirebaseService.init();
     await NewsPushService.instance.init();
+    await DeviceTokenSync.init();
   } catch (e) {
     debugPrint('Firebase initialization failed: $e');
   }

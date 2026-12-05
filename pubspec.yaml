@@ -58,6 +58,7 @@ dependencies:
   cupertino_icons: ^1.0.8
   # App version for the More tab footer ("Version x.y.z", Android BuildConfig.VERSION_NAME).
   package_info_plus: ^9.0.1
+  razorpay_flutter: ^1.4.7
 
 dev_dependencies:
   flutter_test:
