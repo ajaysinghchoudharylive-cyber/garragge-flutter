@@ -6,6 +6,7 @@ import 'package:carsbuzz/network/api_client.dart';
 import 'package:carsbuzz/network/api_constants.dart';
 import 'package:carsbuzz/sellcar/models/sell_car_form_data.dart';
 import 'package:carsbuzz/sellcar/models/sell_car_models.dart';
+import 'package:carsbuzz/sellcar/models/vehicle_lookup.dart';
 
 /// All Sell Car API calls. Mirrors the Android repositories (CarsLogoNameRepository,
 /// CarsModelNameLogoRepo, PostCarAdsDetailsDataRepository, RemoteDraftRepository) and runs on the
@@ -17,6 +18,17 @@ class SellCarRepository {
   final Dio _dio;
 
   SellCarRepository({Dio? dio}) : _dio = dio ?? ApiClient.dio;
+
+  Future<VehicleLookup> lookupVehicle(String registration) async {
+    final response = await _dio.post<dynamic>(
+      ApiConstants.vehicleLookup,
+      data: {'vehicleId': registration},
+    );
+    if (response.data is! Map) {
+      throw const FormatException('Invalid vehicle lookup response');
+    }
+    return VehicleLookup.fromJson(Map<String, dynamic>.from(response.data as Map));
+  }
 
   // ── Brands / models / variants / years ───────────────────────────────────────
 

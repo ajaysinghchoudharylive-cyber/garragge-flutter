@@ -1,5 +1,6 @@
 import 'package:carsbuzz/sellcar/models/sell_car_form_data.dart';
 import 'package:carsbuzz/sellcar/models/sell_car_models.dart';
+import 'package:carsbuzz/sellcar/models/vehicle_lookup.dart';
 import 'package:carsbuzz/sellcar/repository/sell_car_repository.dart';
 import 'package:carsbuzz/services/location_service.dart';
 import 'package:flutter/material.dart';
@@ -26,6 +27,7 @@ class SellCarFlow {
   final SellCarFormData form = SellCarFormData();
   int? remoteDraftId;
   bool _creatingDraft = false;
+  VehicleLookup? lookup;
 
   /// Set once the ad is posted; the brand screen then starts a fresh flow.
   bool posted = false;
@@ -42,7 +44,12 @@ class SellCarFlow {
 
   /// Starts a fresh ad for [brand]. Picking a different brand clears everything after it.
   void selectBrand(String brand) {
-    if (form.brandName != brand || form.rcShortcut) _resetAd();
+    if (form.brandName != brand || form.rcShortcut) {
+      final firstLookupBrand = form.brandName == null ? lookup : null;
+      _resetAd();
+      lookup = firstLookupBrand;
+      form.lookupFlow = firstLookupBrand != null;
+    }
     form.brandName = brand;
   }
 
@@ -54,12 +61,43 @@ class SellCarFlow {
     final state = form.state;
     final name = form.ownerName;
     form.clear();
+    lookup = null;
     form.userId = userId;
     form.phoneNumber = phone;
     form.city = city;
     form.state = state;
     form.ownerName = name;
     remoteDraftId = null;
+  }
+
+  void startLookup(VehicleLookup result) {
+    _resetAd();
+    lookup = result;
+    form.lookupFlow = true;
+  }
+
+  void applyLookup() {
+    final result = lookup;
+    if (result == null) return;
+    final date = DateTime.tryParse(result.registrationDate ?? '');
+    if (form.registrationYear == null &&
+        date != null && date.year >= 1886 && date.year <= DateTime.now().year) {
+      form.registrationYear = date.year;
+    }
+    final count = int.tryParse(result.ownerCount ?? '');
+    if (form.owner == null && count != null && count > 0) {
+      form.owner = switch (count) {
+        1 => '1st owner',
+        2 => '2nd owner',
+        3 => '3rd owner',
+        4 => '4th owner',
+        _ => 'Beyond 4th owner',
+      };
+    }
+    form.fuelType ??= normalizeFuel(result.fuel);
+    if (form.seatingCapacity == null && (int.tryParse(result.seats ?? '') ?? 0) > 0) {
+      form.seatingCapacity = result.seats;
+    }
   }
 
   /// "Upload RC & Continue": no car details, only photos + RC.
@@ -104,6 +142,7 @@ class SellCarFlow {
     if (fuel != null) form.fuelType = fuel;
     final seats = variant.seatingCapacity;
     if (seats != null && seats.trim().isNotEmpty) form.seatingCapacity = seats.trim();
+    applyLookup();
   }
 
   void selectOtherVariant(String typedName) {
