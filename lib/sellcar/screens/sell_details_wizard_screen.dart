@@ -59,7 +59,10 @@ class _SellDetailsWizardScreenState extends State<SellDetailsWizardScreen>
   @override
   void initState() {
     super.initState();
-    final start = _allFilled ? _furthestFilled : 0;
+    final firstMissing = _Step.values.indexWhere((step) => !_filled(step));
+    final start = _flow.lookup != null && firstMissing >= 0
+        ? firstMissing
+        : (_allFilled ? _furthestFilled : 0);
     _reached = start;
     _tabs = TabController(length: _tabTitles.length, vsync: this, initialIndex: start);
     _tabs.addListener(() {
@@ -67,6 +70,61 @@ class _SellDetailsWizardScreenState extends State<SellDetailsWizardScreen>
     });
     final price = _flow.form.carPrice;
     if (price != null) _priceController.text = price;
+    if (_flow.lookup != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _askMissingMechanics());
+    }
+  }
+
+  Future<void> _askMissingMechanics() async {
+    if (!mounted) return;
+    Future<String?> choose(String title, List<String> options) => showDialog<String>(
+          context: context,
+          barrierDismissible: false,
+          builder: (ctx) => AlertDialog(
+            title: Text(title),
+            content: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: options
+                    .map((option) => ListTile(
+                          title: Text(option),
+                          onTap: () => Navigator.pop(ctx, option),
+                        ))
+                    .toList(),
+              ),
+            ),
+            actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel'))],
+          ),
+        );
+
+    if ((_flow.form.fuelType ?? '').isEmpty) {
+      final fuel = await choose('Select fuel type', ['Petrol', 'Diesel', 'CNG', 'LPG', 'Electric', 'Hybrid']);
+      if (!mounted) return;
+      if (fuel == null) {
+        Navigator.of(context).pop();
+        return;
+      }
+      _flow.form.fuelType = fuel;
+    }
+    if ((_flow.form.transmission ?? '').isEmpty) {
+      final transmission = await choose('Select transmission', ['Manual', 'Automatic', 'Semi - Automatic']);
+      if (!mounted) return;
+      if (transmission == null) {
+        Navigator.of(context).pop();
+        return;
+      }
+      _flow.form.transmission = transmission;
+    }
+    if ((_flow.form.ownersType ?? '').isEmpty) {
+      final sellerType = await choose('Are you an individual seller or a dealer?', ['Individual', 'Dealer']);
+      if (!mounted) return;
+      if (sellerType == null) {
+        Navigator.of(context).pop();
+        return;
+      }
+      _flow.form.ownersType = sellerType;
+    }
+    _flow.syncDraft();
   }
 
   @override
@@ -86,7 +144,7 @@ class _SellDetailsWizardScreenState extends State<SellDetailsWizardScreen>
       case _Step.km:
         return (f.kmDriven ?? '').isNotEmpty;
       case _Step.color:
-        return (f.color ?? '').isNotEmpty || f.availableColors.isEmpty;
+        return (f.color ?? '').isNotEmpty || (f.availableColors.isEmpty && _flow.lookup == null);
       case _Step.owner:
         return (f.owner ?? '').isNotEmpty;
       case _Step.price:
@@ -122,7 +180,12 @@ class _SellDetailsWizardScreenState extends State<SellDetailsWizardScreen>
   void _next() {
     if (_debounced()) return;
     _flow.syncDraft();
-    final i = _tabs.index + 1;
+    var i = _tabs.index + 1;
+    if (_flow.lookup != null) {
+      while (i < _tabTitles.length - 1 && _filled(_Step.values[i])) {
+        i++;
+      }
+    }
     if (i < _tabTitles.length) {
       _tabs.index = i;
       if (i > _reached) _reached = i;
@@ -265,9 +328,14 @@ class _SellDetailsWizardScreenState extends State<SellDetailsWizardScreen>
   Widget _page(_Step step) {
     switch (step) {
       case _Step.year:
-        final years = [for (var y = 2026; y >= 2010; y--) y.toString()];
+        final currentYear = DateTime.now().year;
+        final selectedYear = _flow.form.registrationYear ?? currentYear;
+        final oldestYear = _flow.lookup != null ? 1886 : (selectedYear < 2010 ? selectedYear : 2010);
+        final years = [for (var y = currentYear; y >= oldestYear; y--) y.toString()];
         return _listPage(
-          title: 'Select the car manufacturing year',
+          title: _flow.lookup != null
+              ? 'Select the car registration year'
+              : 'Select the car manufacturing year',
           counter: '4/9',
           items: years,
           selected: (_flow.form.registrationYear ?? 0) > 0
@@ -396,6 +464,24 @@ class _SellDetailsWizardScreenState extends State<SellDetailsWizardScreen>
   Widget _colorPage() {
     final all = _flow.form.availableColors;
     if (all.isEmpty) {
+      if (_flow.lookup != null) {
+        return _withNext(
+          showNext: (_flow.form.color ?? '').trim().isNotEmpty,
+          child: Column(
+            children: [
+              _header('Enter car color', '6/9'),
+              TextFormField(
+                initialValue: _flow.form.color,
+                decoration: const InputDecoration(labelText: 'Color'),
+                onChanged: (value) => setState(() {
+                  _flow.form.color = value.trim();
+                  _flow.form.otherColor = value.trim().isNotEmpty;
+                }),
+              ),
+            ],
+          ),
+        );
+      }
       // No colour data for this model: nothing to pick, let the seller continue.
       return _withNext(
         showNext: true,

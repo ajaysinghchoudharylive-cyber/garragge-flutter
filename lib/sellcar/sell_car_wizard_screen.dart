@@ -3,6 +3,8 @@ import 'package:carsbuzz/login/login_session.dart';
 import 'package:carsbuzz/models/car_brand_model.dart';
 import 'package:carsbuzz/more/plans_screen.dart';
 import 'package:carsbuzz/sellcar/screens/sell_model_screen.dart';
+import 'package:carsbuzz/sellcar/screens/sell_variant_screen.dart';
+import 'package:carsbuzz/sellcar/models/sell_car_models.dart';
 import 'package:carsbuzz/sellcar/screens/sell_upload_photos_screen.dart';
 import 'package:carsbuzz/sellcar/sell_car_flow.dart';
 import 'package:carsbuzz/sellcar/widgets/sell_ui.dart';
@@ -11,6 +13,7 @@ import 'package:carsbuzz/theme/app_colors.dart';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:dio/dio.dart';
 
 /// Sell tab entry, a port of the Android SelectYourCarBrandFragment
 /// (fragment_select_your_car_brand.xml + SelectYourCarBrandMainAdapter): header, "Upload your
@@ -34,6 +37,7 @@ class _SellCarWizardScreenState extends State<SellCarWizardScreen> {
   List<CarBrandModel> _brands = [];
   bool _loading = true;
   bool _error = false;
+  bool _lookingUp = false;
   int? _openFaq;
 
   static const _faqs = [
@@ -111,6 +115,106 @@ class _SellCarWizardScreenState extends State<SellCarWizardScreen> {
     _afterFlow();
   }
 
+  String _matchKey(String text) =>
+      text.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]'), '');
+
+  Future<void> _lookupByRegistration() async {
+    if (_lookingUp || !await _ensureCanSell() || !mounted) return;
+    final registration = await askSellText(context,
+        title: 'Enter vehicle number', hint: 'e.g. RJ14AB1234');
+    if (registration == null || !mounted) return;
+    final normalized = registration.toUpperCase().replaceAll(RegExp(r'[ -]'), '');
+    if (!RegExp(r'^[A-Z0-9]{5,15}$').hasMatch(normalized)) {
+      ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Enter a valid vehicle registration number.')));
+      return;
+    }
+
+    setState(() => _lookingUp = true);
+    try {
+      final result = await _flow.repo.lookupVehicle(normalized);
+      if (!mounted) return;
+      final providerBrand = _matchKey(result.brand ?? '');
+      final brands = _brands.where((brand) {
+        final name = _matchKey(brand.brandName);
+        return name.length >= 3 && providerBrand.contains(name);
+      }).toList();
+      final brand = brands.length == 1 ? brands.single : null;
+      CarModelItem? model;
+      if (brand != null) {
+        try {
+          final models = await _flow.repo.getModels(brand.brandName);
+          final providerModel = _matchKey(result.model ?? '');
+          final matches = models.where((item) {
+            final name = _matchKey(item.name);
+            return !item.isOther && name.length >= 3 && providerModel.startsWith(name);
+          }).toList()..sort((a, b) => _matchKey(b.name).length.compareTo(_matchKey(a.name).length));
+          if (matches.isNotEmpty &&
+              (matches.length == 1 ||
+                  _matchKey(matches[0].name).length > _matchKey(matches[1].name).length)) {
+            model = matches.first;
+          }
+        } on DioException {
+          if (mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+                content: Text('Model catalog unavailable; select the model manually.')));
+          }
+        }
+      }
+      if (!mounted) return;
+      final matchedModel = model;
+      final useMatch = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Text('Vehicle found'),
+          content: Text([
+            if (result.brand != null) 'Manufacturer: ${result.brand}',
+            if (result.model != null) 'Model: ${result.model}',
+            if (brand != null && matchedModel != null)
+              'Suggested catalog match: ${brand.brandName} ${matchedModel.name}',
+            if (brand == null || matchedModel == null)
+              'Please select the matching brand and model.',
+          ].join('\n')),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Select manually')),
+            if (brand != null)
+              TextButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Continue')),
+          ],
+        ),
+      );
+      if (useMatch == null || !mounted) return;
+      _flow.startLookup(result);
+      if (!useMatch || brand == null) {
+        ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('Select your car brand to continue.')));
+        return;
+      }
+      _flow.selectBrand(brand.brandName);
+      if (matchedModel != null) {
+        _flow.selectModel(matchedModel);
+      }
+      await Navigator.of(context).push(MaterialPageRoute(
+        settings: RouteSettings(name: matchedModel == null ? SellRoutes.model : SellRoutes.variant),
+        builder: (_) => matchedModel == null
+            ? SellModelScreen(flow: _flow)
+            : SellVariantScreen(flow: _flow),
+      ));
+      _afterFlow();
+    } on DioException catch (error) {
+      if (!mounted) return;
+      final message = error.response?.statusCode == 429
+          ? 'Too many lookups. Please try again later.'
+          : 'Could not fetch vehicle details. Please try again.';
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+    } on FormatException {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('The vehicle lookup response was invalid.')));
+    } finally {
+      if (mounted) setState(() => _lookingUp = false);
+    }
+  }
+
   /// After a posted ad, the next one starts from scratch.
   void _afterFlow() {
     if (!mounted) return;
@@ -186,6 +290,7 @@ class _SellCarWizardScreenState extends State<SellCarWizardScreen> {
                 padding: const EdgeInsets.only(bottom: 24),
                 children: [
                   _header(),
+                  _lookupCard(),
                   _rcCard(),
                   _promoBadges(),
                   _orDivider(),
@@ -201,6 +306,27 @@ class _SellCarWizardScreenState extends State<SellCarWizardScreen> {
       ),
     );
   }
+
+  Widget _lookupCard() => Card(
+        margin: const EdgeInsets.all(12),
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text('Sell using vehicle number',
+                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+              const SizedBox(height: 8),
+              const Text('Find vehicle details and enter the remaining sale information.'),
+              const SizedBox(height: 12),
+              FilledButton(
+                onPressed: _lookingUp ? null : _lookupByRegistration,
+                child: Text(_lookingUp ? 'Looking up...' : 'Enter vehicle number'),
+              ),
+            ],
+          ),
+        ),
+      );
 
   Widget _freePill() {
     return Container(
