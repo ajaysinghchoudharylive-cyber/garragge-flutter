@@ -90,22 +90,26 @@ class DashboardRepository {
   /// dropped (they can't be opened), same as Android.
   static Future<List<NewsItem>> getNews() async {
     try {
-      final res = await ApiClient.dio.get<dynamic>(
-        'cars/news',
-        queryParameters: {'page': 0, 'size': 50},
-      );
-      final data = res.data;
-      final items = data is Map ? data['items'] : null;
-      if (items is! List) return [];
-      return items
-          .whereType<Map>()
-          .map((e) => NewsItem.fromJson(Map<String, dynamic>.from(e)))
-          .where((n) => n.slug.isNotEmpty)
-          .toList();
+      return await fetchNews();
     } catch (e) {
       debugPrint('getNews failed: $e');
       return [];
     }
+  }
+
+  static Future<List<NewsItem>> fetchNews() async {
+    final res = await ApiClient.dio.get<dynamic>(
+      'cars/news',
+      queryParameters: {'page': 0, 'size': 50},
+    );
+    final data = res.data;
+    final items = data is Map ? data['items'] : null;
+    if (items is! List) throw const FormatException('Invalid news response');
+    return items
+        .whereType<Map>()
+        .map((e) => NewsItem.fromJson(Map<String, dynamic>.from(e)))
+        .where((n) => n.slug.trim().isNotEmpty)
+        .toList();
   }
 }
 
@@ -152,6 +156,11 @@ class NewsItem {
   final String? categoryId;
   final String? imageUrl;
   final DateTime? publishedAt;
+  final String? publishedAtText;
+  final String? summary;
+  final String? authorId;
+  final String? rating;
+  final String? duration;
 
   NewsItem({
     required this.id,
@@ -160,6 +169,11 @@ class NewsItem {
     this.categoryId,
     this.imageUrl,
     this.publishedAt,
+    this.publishedAtText,
+    this.summary,
+    this.authorId,
+    this.rating,
+    this.duration,
   });
 
   factory NewsItem.fromJson(Map<String, dynamic> json) {
@@ -182,6 +196,11 @@ class NewsItem {
       categoryId: json['categoryId']?.toString(),
       imageUrl: url,
       publishedAt: DateTime.tryParse(json['publishedAt']?.toString() ?? ''),
+      publishedAtText: json['publishedAt']?.toString(),
+      summary: json['summary']?.toString(),
+      authorId: json['authorId']?.toString(),
+      rating: json['rating']?.toString(),
+      duration: json['duration']?.toString(),
     );
   }
 
@@ -192,5 +211,5 @@ class NewsItem {
     return '${two(d.day)}-${two(d.month)}-${d.year}';
   }
 
-  String get articleUrl => '${AppUrls.newsWebBase}/news/$slug';
+  String get articleUrl => '${AppUrls.newsWebBase}/news/${Uri.encodeComponent(slug.trim())}';
 }

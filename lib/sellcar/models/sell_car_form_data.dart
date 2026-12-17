@@ -17,6 +17,7 @@ class SellCarFormData {
   /// Started from the brand screen's "Upload RC & Continue" shortcut: the seller skipped picking
   /// the car and only sends photos + RC; an admin fills in the details (Android isNeedsRc).
   bool rcShortcut = false;
+  bool lookupFlow = false;
 
   // "Other" picks: the exact option wasn't listed. The typed value goes in the normal field
   // (modelName / variantName / color) and the matching flag below marks it for admin review.
@@ -82,10 +83,9 @@ class SellCarFormData {
       modelName != null &&
       modelName!.isNotEmpty;
 
-  /// Same as Android: an RC-based ad ("Other" pick or the RC shortcut) skips the detail steps,
-  /// so only the full manual flow needs every field.
+  /// The RC shortcut skips details unless the flow started from a vehicle lookup.
   bool get isReadyToPost =>
-      requiresRc ||
+      (requiresRc && !lookupFlow) ||
       hasBrandAndModel &&
       registrationYear != null &&
       carPrice != null &&
@@ -94,7 +94,8 @@ class SellCarFormData {
       kmDriven!.isNotEmpty &&
       fuelType != null &&
       transmission != null &&
-      owner != null;
+      owner != null &&
+      (!lookupFlow || ((ownersType?.isNotEmpty ?? false) && (color?.trim().isNotEmpty ?? false)));
 
   /// Native requires at least 6 photos.
   bool get hasMinimumImages => imagePaths.length >= 6;
@@ -192,6 +193,7 @@ class SellCarFormData {
     variantId = null;
     availableColors = [];
     rcShortcut = false;
+    lookupFlow = false;
     otherModel = false;
     otherVariant = false;
     otherColor = false;

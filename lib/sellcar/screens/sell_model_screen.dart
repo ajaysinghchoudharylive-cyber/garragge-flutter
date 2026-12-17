@@ -2,6 +2,7 @@ import 'package:carsbuzz/sellcar/models/sell_car_models.dart';
 import 'package:carsbuzz/sellcar/screens/sell_details_wizard_screen.dart';
 import 'package:carsbuzz/sellcar/screens/sell_upload_photos_screen.dart';
 import 'package:carsbuzz/sellcar/screens/sell_variant_screen.dart';
+import 'package:carsbuzz/sellcar/screens/sell_details_wizard_screen.dart';
 import 'package:carsbuzz/sellcar/sell_car_flow.dart';
 import 'package:carsbuzz/sellcar/widgets/sell_ui.dart';
 import 'package:flutter/material.dart';
@@ -73,16 +74,20 @@ class _SellModelScreenState extends State<SellModelScreen> {
         context,
         title: 'Your car model',
         hint: 'e.g. Swift ZXi',
+        initialValue: _flow.lookup?.model,
         message:
             'Enter the model name. You will need to add a photo of your RC so we can verify it.',
       );
       if (typed == null || !mounted) return;
       _flow.selectOtherModel(typed);
+      if (_flow.lookup != null) _flow.applyLookup();
       _flow.syncDraft();
       // Android: an unlisted model skips variant and details and goes straight to photos + RC.
       await Navigator.of(context).push(MaterialPageRoute(
-        settings: const RouteSettings(name: SellRoutes.upload),
-        builder: (_) => SellUploadPhotosScreen(flow: _flow),
+        settings: RouteSettings(name: _flow.lookup != null ? SellRoutes.wizard : SellRoutes.upload),
+        builder: (_) => _flow.lookup != null
+            ? SellDetailsWizardScreen(flow: _flow)
+            : SellUploadPhotosScreen(flow: _flow),
       ));
     } else {
       _flow.selectModel(model);

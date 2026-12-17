@@ -300,8 +300,9 @@ Future<String?> askSellText(
   required String title,
   required String hint,
   String? message,
+  String? initialValue,
 }) async {
-  final controller = TextEditingController();
+  final controller = TextEditingController(text: initialValue);
   final result = await showDialog<String>(
     context: context,
     builder: (ctx) => AlertDialog(

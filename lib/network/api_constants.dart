@@ -39,6 +39,7 @@ class ApiConstants {
   // ── Sell car (live endpoints, same as the Android app) ──────────────────────
   /// GET -> [{id, cars_logo, cars_name}]
   static const String carBrands = "cars/carLogoAndNames";
+  static const String vehicleLookup = "cars/vehicle-lookup";
 
   /// GET -> [{registration_years: int}]
   static const String registrationYears = "cars/carsRegistrationsYears";

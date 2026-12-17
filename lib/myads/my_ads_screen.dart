@@ -2,6 +2,8 @@ import 'package:carsbuzz/cardetails/car_details_screen.dart';
 import 'package:carsbuzz/carlisting/car_ad.dart';
 import 'package:carsbuzz/carlisting/car_api.dart';
 import 'package:carsbuzz/carlisting/car_listing_screen.dart' show CarPhoto;
+import 'package:carsbuzz/more/plans_screen.dart';
+import 'package:carsbuzz/services/account_features_api.dart';
 import 'package:carsbuzz/theme/app_colors.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -22,11 +24,33 @@ class _MyAdsScreenState extends State<MyAdsScreen> {
   List<CarAd> _ads = [];
   bool _loading = true;
   bool _error = false;
+  AccountFeatures? _features;
+  bool _featuresError = false;
 
   @override
   void initState() {
     super.initState();
     _load();
+    _loadFeatures();
+  }
+
+  Future<void> _loadFeatures() async {
+    try {
+      final flags = await AccountFeaturesApi.flags();
+      if (mounted) setState(() { _features = flags; _featuresError = false; });
+    } catch (_) {
+      if (mounted) setState(() { _features = null; _featuresError = true; });
+    }
+  }
+
+  Future<void> _openBoost(CarAd ad) async {
+    await Navigator.of(context).push(MaterialPageRoute(
+      builder: (_) => PlansScreen(planType: 'single_car', carId: ad.id),
+    ));
+    if (mounted) {
+      await _loadFeatures();
+      await _load();
+    }
   }
 
   Future<void> _load() async {
@@ -130,6 +154,11 @@ class _MyAdsScreenState extends State<MyAdsScreen> {
                 ],
               ),
             ),
+            if (_featuresError)
+              ListTile(
+                title: const Text('Could not load feature settings'),
+                trailing: TextButton(onPressed: _loadFeatures, child: const Text('Retry')),
+              ),
             Expanded(child: _body()),
           ],
         ),
@@ -336,11 +365,22 @@ class _MyAdsScreenState extends State<MyAdsScreen> {
                       _metric(Icons.visibility_outlined, groupThousands(ad.viewCount), 'Views',
                           Colors.black),
                       const SizedBox(width: 4),
-                      _metric(Icons.person_outline, '${ad.leadCount}', 'Leads', _green),
-                      const SizedBox(width: 4),
+                      if (_features?.leads == true) ...[
+                        _metric(Icons.person_outline, '${ad.leadCount}', 'Leads', _green),
+                        const SizedBox(width: 4),
+                      ],
                       _metric(Icons.bar_chart, performance, 'Performance', _green),
                     ],
                   ),
+                  if (_features?.boost == true && ad.isVerified == 1)
+                    Align(
+                      alignment: Alignment.centerRight,
+                      child: TextButton.icon(
+                        onPressed: () => _openBoost(ad),
+                        icon: const Icon(Icons.rocket_launch_outlined),
+                        label: const Text('Boost ad'),
+                      ),
+                    ),
                 ],
               ),
             ),

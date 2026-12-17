@@ -92,6 +92,15 @@ class _SellVariantScreenState extends State<SellVariantScreen> {
   }
 
   Future<void> _onVariantTap(CarVariantItem v) async {
+    if (!v.isOther && _flow.lookup != null) {
+      final lookedUpFuel = SellCarFlow.normalizeFuel(_flow.lookup?.fuel);
+      final selectedFuel = SellCarFlow.normalizeFuel(v.resolvedFuelType);
+      if (lookedUpFuel != null && selectedFuel != null && lookedUpFuel != selectedFuel) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+            content: Text('This variant does not match the vehicle fuel type. Choose another.')));
+        return;
+      }
+    }
     if (v.isOther || v.name.toLowerCase() == kOtherOptionLabel.toLowerCase()) {
       final typed = await askSellText(
         context,
@@ -102,10 +111,13 @@ class _SellVariantScreenState extends State<SellVariantScreen> {
       );
       if (typed == null || !mounted) return;
       _flow.selectOtherVariant(typed);
+      if (_flow.lookup != null) _flow.applyLookup();
       _flow.syncDraft();
       await Navigator.of(context).push(MaterialPageRoute(
-        settings: const RouteSettings(name: SellRoutes.upload),
-        builder: (_) => SellUploadPhotosScreen(flow: _flow),
+        settings: RouteSettings(name: _flow.lookup != null ? SellRoutes.wizard : SellRoutes.upload),
+        builder: (_) => _flow.lookup != null
+            ? SellDetailsWizardScreen(flow: _flow)
+            : SellUploadPhotosScreen(flow: _flow),
       ));
     } else {
       _flow.selectVariant(v);
