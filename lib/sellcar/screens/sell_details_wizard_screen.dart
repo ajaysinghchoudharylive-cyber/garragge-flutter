@@ -59,7 +59,11 @@ class _SellDetailsWizardScreenState extends State<SellDetailsWizardScreen>
   @override
   void initState() {
     super.initState();
-    final start = _allFilled ? _furthestFilled : 0;
+    final firstGap = _Step.values.indexWhere((s) => !_filled(s));
+    final start = _allFilled
+        ? _furthestFilled
+        // Vehicle-number flow: the RC already filled some steps, so open the first empty one.
+        : (_flow.lookup != null && firstGap > 0 ? firstGap : 0);
     _reached = start;
     _tabs = TabController(length: _tabTitles.length, vsync: this, initialIndex: start);
     _tabs.addListener(() {
@@ -67,6 +71,80 @@ class _SellDetailsWizardScreenState extends State<SellDetailsWizardScreen>
     });
     final price = _flow.form.carPrice;
     if (price != null) _priceController.text = price;
+    if (_flow.lookup != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _askMissingMechanics());
+    }
+  }
+
+  /// The variant screen is skipped in the vehicle-number flow, so ask here for anything the RC
+  /// didn't give (Android SellCarWizardFragment.askMissingMechanics).
+  Future<void> _askMissingMechanics() async {
+    if (!mounted) return;
+    final form = _flow.form;
+    if ((form.fuelType ?? '').isEmpty) {
+      final fuel = await _askChoice(
+          'Select fuel type', const ['Petrol', 'Diesel', 'CNG', 'LPG', 'Electric', 'Hybrid']);
+      if (fuel == null) return;
+      setState(() => form.fuelType = fuel);
+    }
+    if ((form.transmission ?? '').isEmpty) {
+      final transmission =
+          await _askChoice('Select transmission', const ['Manual', 'Automatic', 'Semi - Automatic']);
+      if (transmission == null) return;
+      setState(() => form.transmission = transmission);
+    }
+    if ((form.ownersType ?? '').isEmpty) {
+      final type =
+          await _askChoice('Are you an individual seller or a dealer?', const ['Individual', 'Dealer']);
+      if (type == null) return;
+      setState(() => form.ownersType = type);
+    }
+    _flow.syncDraft();
+  }
+
+  /// A required choice. Cancel leaves the wizard, because the ad can't be posted without it.
+  Future<String?> _askChoice(String title, List<String> choices) async {
+    final picked = await showDialog<String>(
+      context: context,
+      barrierDismissible: false,
+      builder: (ctx) => SimpleDialog(
+        title: Text(title),
+        children: [
+          for (final c in choices)
+            SimpleDialogOption(onPressed: () => Navigator.pop(ctx, c), child: Text(c)),
+          SimpleDialogOption(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Cancel', style: TextStyle(color: AppColors.accent)),
+          ),
+        ],
+      ),
+    );
+    if (picked == null && mounted) Navigator.of(context).pop();
+    return picked;
+  }
+
+  /// A step whose value came from the vehicle's RC and so can't be edited.
+  bool _locked(_Step s) {
+    switch (s) {
+      case _Step.year:
+        return _flow.isLockedByLookup(SummaryType.year);
+      case _Step.color:
+        return _flow.isLockedByLookup(SummaryType.color);
+      case _Step.owner:
+        return _flow.isLockedByLookup(SummaryType.owner);
+      case _Step.km:
+      case _Step.price:
+        return false;
+    }
+  }
+
+  /// Index of the previous step the user can edit, or -1 when there is none.
+  int get _previousEditable {
+    var i = _tabs.index - 1;
+    while (i >= 0 && _locked(_Step.values[i])) {
+      i--;
+    }
+    return i;
   }
 
   @override
@@ -122,7 +200,13 @@ class _SellDetailsWizardScreenState extends State<SellDetailsWizardScreen>
   void _next() {
     if (_debounced()) return;
     _flow.syncDraft();
-    final i = _tabs.index + 1;
+    var i = _tabs.index + 1;
+    if (_flow.lookup != null) {
+      // Skip steps the RC already filled (the last step, Price, is always shown).
+      while (i < _tabTitles.length - 1 && _filled(_Step.values[i])) {
+        i++;
+      }
+    }
     if (i < _tabTitles.length) {
       _tabs.index = i;
       if (i > _reached) _reached = i;
@@ -136,9 +220,11 @@ class _SellDetailsWizardScreenState extends State<SellDetailsWizardScreen>
   }
 
   void _back() {
-    if (_tabs.index > 0) {
+    // Step back to the previous step the user can edit, skipping steps locked by the RC.
+    final previous = _previousEditable;
+    if (previous >= 0) {
       if (_debounced()) return;
-      _tabs.index = _tabs.index - 1;
+      _tabs.index = previous;
       setState(() {});
     } else {
       Navigator.of(context).pop();
@@ -146,6 +232,13 @@ class _SellDetailsWizardScreenState extends State<SellDetailsWizardScreen>
   }
 
   void _onSummaryTap(SummaryType type) {
+    // Vehicle-number flow: there's no variant screen to go back to, so re-ask fuel or
+    // transmission here (only reachable when the RC didn't provide them).
+    if (_flow.lookup != null &&
+        (type == SummaryType.fuel || type == SummaryType.transmission)) {
+      _reaskMechanic(type);
+      return;
+    }
     switch (type) {
       case SummaryType.brand:
         SellCarFlow.popTo(context, null);
@@ -179,8 +272,34 @@ class _SellDetailsWizardScreenState extends State<SellDetailsWizardScreen>
   }
 
   void _goTab(int i) {
+    if (_locked(_Step.values[i])) return;
     _tabs.index = i;
     setState(() {});
+  }
+
+  Future<void> _reaskMechanic(SummaryType type) async {
+    final isFuel = type == SummaryType.fuel;
+    final picked = await showDialog<String>(
+      context: context,
+      builder: (ctx) => SimpleDialog(
+        title: Text(isFuel ? 'Select fuel type' : 'Select transmission'),
+        children: [
+          for (final c in isFuel
+              ? const ['Petrol', 'Diesel', 'CNG', 'LPG', 'Electric', 'Hybrid']
+              : const ['Manual', 'Automatic', 'Semi - Automatic'])
+            SimpleDialogOption(onPressed: () => Navigator.pop(ctx, c), child: Text(c)),
+        ],
+      ),
+    );
+    if (picked == null || !mounted) return;
+    setState(() {
+      if (isFuel) {
+        _flow.form.fuelType = picked;
+      } else {
+        _flow.form.transmission = picked;
+      }
+    });
+    _flow.syncDraft();
   }
 
   // ── UI ─────────────────────────────────────────────────────────────────────────────────────
@@ -188,7 +307,7 @@ class _SellDetailsWizardScreenState extends State<SellDetailsWizardScreen>
   @override
   Widget build(BuildContext context) {
     return PopScope(
-      canPop: _tabs.index == 0,
+      canPop: _previousEditable < 0,
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop) _back();
       },
@@ -228,7 +347,7 @@ class _SellDetailsWizardScreenState extends State<SellDetailsWizardScreen>
         itemCount: _tabTitles.length,
         itemBuilder: (_, i) {
           final selected = i == _tabs.index;
-          final enabled = i <= maxTab;
+          final enabled = i <= maxTab && !_locked(_Step.values[i]);
           return InkWell(
             onTap: enabled ? () => _goTab(i) : null,
             child: Padding(

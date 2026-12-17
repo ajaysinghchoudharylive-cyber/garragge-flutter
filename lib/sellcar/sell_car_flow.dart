@@ -1,5 +1,6 @@
 import 'package:carsbuzz/sellcar/models/sell_car_form_data.dart';
 import 'package:carsbuzz/sellcar/models/sell_car_models.dart';
+import 'package:carsbuzz/sellcar/models/vehicle_lookup.dart';
 import 'package:carsbuzz/sellcar/repository/sell_car_repository.dart';
 import 'package:carsbuzz/services/location_service.dart';
 import 'package:flutter/material.dart';
@@ -29,6 +30,94 @@ class SellCarFlow {
 
   /// Set once the ad is posted; the brand screen then starts a fresh flow.
   bool posted = false;
+
+  /// RC details from "Get Car Details". Null for a manually entered ad.
+  VehicleLookupResult? lookup;
+
+  VehicleLookupMatch? get lookupMatch => lookup?.matched;
+
+  /// Starts a fresh ad from a vehicle-number lookup.
+  void startFromLookup(VehicleLookupResult result, String? brandName) {
+    _resetAd();
+    form.brandName = brandName;
+    lookup = result;
+  }
+
+  /// The RC's brand_model (e.g. "SCORPIO-N D AT 4WD Z8L 7S") already names the variant, so the
+  /// variant screen is skipped: use the catalog variant the backend matched, else the RC text.
+  /// Returns false when the lookup has neither.
+  bool applyLookupVariant() {
+    final rcVariant = lookupMatch?.variantName ?? lookup?.model;
+    if (rcVariant == null || rcVariant.isEmpty) return false;
+    form.variantName = rcVariant;
+    form.variantId = lookupMatch?.variantId;
+    form.otherVariant = false;
+    return true;
+  }
+
+  /// Copies the backend-decoded RC values into the form. Only fills empty fields, so a later
+  /// edit is never overwritten. Call after [selectModel], which clears the color.
+  void applyLookup() {
+    final m = lookupMatch;
+    if (m == null) return;
+    if ((form.registrationYear ?? 0) <= 0 && (m.registrationYear ?? 0) > 0) {
+      form.registrationYear = m.registrationYear;
+    }
+    if ((form.owner ?? '').isEmpty && m.owner != null) {
+      form.owner = m.owner;
+      // An RC owner count means a private seller; dealers pick that on the Ownership step.
+      form.ownersType ??= 'Individual';
+    }
+    final fuel = normalizeFuel(m.fuelType);
+    if ((form.fuelType ?? '').isEmpty && fuel != null) form.fuelType = fuel;
+    final transmission = normalizeTransmission(m.transmission);
+    if ((form.transmission ?? '').isEmpty && transmission != null) {
+      form.transmission = transmission;
+    }
+    if ((form.seatingCapacity ?? '').isEmpty && m.seatingCapacity != null) {
+      form.seatingCapacity = m.seatingCapacity;
+    }
+    // The model's own color name when the backend matched one (e.g. "Stealth Black"), else a
+    // plain color decoded from the RC paint code (e.g. "Black").
+    if ((form.color ?? '').isEmpty && m.color != null) {
+      final modelColor = form.availableColors
+          .where((c) => c.name.toLowerCase() == m.color!.toLowerCase())
+          .firstOrNull;
+      form.color = modelColor?.name ?? m.color;
+      form.otherColor = false;
+    }
+  }
+
+  /// True when the summary item [type] still holds the value read from the RC. Those items are
+  /// locked so the seller can't change what the RC says. Km and price never come from the RC.
+  bool isLockedByLookup(SummaryType type) {
+    final m = lookupMatch;
+    if (m == null) return false;
+    bool same(String? rc, String? current) =>
+        rc != null && rc.isNotEmpty && rc.toLowerCase() == (current ?? '').trim().toLowerCase();
+    switch (type) {
+      case SummaryType.brand:
+        return same(m.brandName, form.brandName);
+      case SummaryType.model:
+        return same(m.modelName, form.modelName);
+      case SummaryType.variant:
+        return same(m.variantName, form.variantName) || same(lookup?.model, form.variantName);
+      case SummaryType.year:
+        return m.registrationYear != null && m.registrationYear == form.registrationYear;
+      case SummaryType.fuel:
+        return same(normalizeFuel(m.fuelType), form.fuelType);
+      case SummaryType.transmission:
+        return same(normalizeTransmission(m.transmission), form.transmission);
+      case SummaryType.owner:
+        return same(m.owner, form.owner);
+      case SummaryType.color:
+        return m.color != null && (form.color ?? '').isNotEmpty;
+      case SummaryType.km:
+      case SummaryType.price:
+      case SummaryType.city:
+        return false;
+    }
+  }
 
   /// Loads the logged-in seller's identity from the saved session.
   Future<void> loadUser() async {
@@ -60,6 +149,7 @@ class SellCarFlow {
     form.state = state;
     form.ownerName = name;
     remoteDraftId = null;
+    lookup = null;
   }
 
   /// "Upload RC & Continue": no car details, only photos + RC.

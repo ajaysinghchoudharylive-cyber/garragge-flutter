@@ -6,6 +6,7 @@ import 'package:carsbuzz/network/api_client.dart';
 import 'package:carsbuzz/network/api_constants.dart';
 import 'package:carsbuzz/sellcar/models/sell_car_form_data.dart';
 import 'package:carsbuzz/sellcar/models/sell_car_models.dart';
+import 'package:carsbuzz/sellcar/models/vehicle_lookup.dart';
 
 /// All Sell Car API calls. Mirrors the Android repositories (CarsLogoNameRepository,
 /// CarsModelNameLogoRepo, PostCarAdsDetailsDataRepository, RemoteDraftRepository) and runs on the
@@ -78,6 +79,24 @@ class SellCarRepository {
     } catch (_) {}
     final current = DateTime.now().year;
     return List.generate(25, (i) => current - i);
+  }
+
+  // ── Vehicle number lookup ────────────────────────────────────────────────────
+
+  /// POST cars/vehicle-lookup {vehicleId}. Throws [VehicleLookupException] with the HTTP status
+  /// (null for network errors) so the screen can show the right message.
+  Future<VehicleLookupResult> lookupVehicle(String vehicleNumber) async {
+    try {
+      final response = await _dio.post<dynamic>(
+        ApiConstants.vehicleLookup,
+        data: {'vehicleId': vehicleNumber},
+      );
+      final data = response.data;
+      if (data is! Map) throw const VehicleLookupException(502);
+      return VehicleLookupResult.fromJson(Map<String, dynamic>.from(data));
+    } on DioException catch (e) {
+      throw VehicleLookupException(e.response?.statusCode);
+    }
   }
 
   // ── Upload limit ─────────────────────────────────────────────────────────────

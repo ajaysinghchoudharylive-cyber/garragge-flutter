@@ -1,4 +1,5 @@
 import 'package:carsbuzz/sellcar/models/sell_car_models.dart';
+import 'package:carsbuzz/sellcar/screens/sell_details_wizard_screen.dart';
 import 'package:carsbuzz/sellcar/screens/sell_upload_photos_screen.dart';
 import 'package:carsbuzz/sellcar/screens/sell_variant_screen.dart';
 import 'package:carsbuzz/sellcar/sell_car_flow.dart';
@@ -85,6 +86,17 @@ class _SellModelScreenState extends State<SellModelScreen> {
       ));
     } else {
       _flow.selectModel(model);
+      if (_flow.lookup != null && _flow.applyLookupVariant()) {
+        // Vehicle-number flow: the RC's brand_model already names the variant, so skip the
+        // variant screen. Replace this screen so Back from the wizard returns to the sell screen.
+        _flow.applyLookup();
+        _flow.syncDraft();
+        await Navigator.of(context).pushReplacement(MaterialPageRoute(
+          settings: const RouteSettings(name: SellRoutes.wizard),
+          builder: (_) => SellDetailsWizardScreen(flow: _flow),
+        ));
+        return;
+      }
       _flow.syncDraft();
       await Navigator.of(context).push(MaterialPageRoute(
         settings: const RouteSettings(name: SellRoutes.variant),

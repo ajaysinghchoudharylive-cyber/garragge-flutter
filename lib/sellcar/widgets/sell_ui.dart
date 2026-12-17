@@ -121,15 +121,27 @@ class CarDetailsSummary extends StatelessWidget {
             runSpacing: 4,
             children: [
               for (final (text, type) in items)
-                ActionChip(
-                  label: Text(text, style: const TextStyle(fontSize: 13, color: Colors.black)),
-                  backgroundColor: SellColors.primaryLight,
-                  side: BorderSide.none,
-                  elevation: 2,
-                  shadowColor: Colors.black26,
-                  shape: const StadiumBorder(),
-                  onPressed: () => onTap(type),
-                ),
+                // Values read from the vehicle's RC can't be edited, so their chips aren't
+                // tappable. A plain Chip keeps the same look without the tap ripple.
+                if (flow.isLockedByLookup(type))
+                  Chip(
+                    label: Text(text, style: const TextStyle(fontSize: 13, color: Colors.black)),
+                    backgroundColor: SellColors.primaryLight,
+                    side: BorderSide.none,
+                    elevation: 2,
+                    shadowColor: Colors.black26,
+                    shape: const StadiumBorder(),
+                  )
+                else
+                  ActionChip(
+                    label: Text(text, style: const TextStyle(fontSize: 13, color: Colors.black)),
+                    backgroundColor: SellColors.primaryLight,
+                    side: BorderSide.none,
+                    elevation: 2,
+                    shadowColor: Colors.black26,
+                    shape: const StadiumBorder(),
+                    onPressed: () => onTap(type),
+                  ),
             ],
           ),
         ],

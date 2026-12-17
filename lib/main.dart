@@ -30,6 +30,12 @@ Future<void> main() async {
   };
 
   runApp(const MyApp());
+
+  // If the app was started by tapping a "new article" notification, open that article once the
+  // first frame is on screen.
+  WidgetsBinding.instance.addPostFrameCallback((_) {
+    FirebaseService.openInitialNewsIfAny();
+  });
 }
 
 class MyApp extends StatelessWidget {

@@ -1,12 +1,17 @@
 import 'package:carsbuzz/login/login_screen.dart';
 import 'package:carsbuzz/login/login_session.dart';
 import 'package:carsbuzz/models/car_brand_model.dart';
+import 'package:carsbuzz/sellcar/models/sell_car_models.dart';
+import 'package:carsbuzz/sellcar/models/vehicle_lookup.dart';
+import 'package:carsbuzz/sellcar/screens/sell_details_wizard_screen.dart';
 import 'package:carsbuzz/sellcar/screens/sell_model_screen.dart';
 import 'package:carsbuzz/sellcar/screens/sell_upload_photos_screen.dart';
+import 'package:carsbuzz/sellcar/screens/sell_variant_screen.dart';
 import 'package:carsbuzz/sellcar/sell_car_flow.dart';
 import 'package:carsbuzz/sellcar/widgets/sell_ui.dart';
 import 'package:carsbuzz/theme/app_colors.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -27,12 +32,22 @@ class SellCarWizardScreen extends StatefulWidget {
 }
 
 class _SellCarWizardScreenState extends State<SellCarWizardScreen> {
+  /// Vehicle number typed before being sent to login. Static because login replaces the whole
+  /// app shell, which recreates this screen; the lookup resumes once brands have loaded.
+  static String? _pendingLookupNumber;
+
   SellCarFlow _flow = SellCarFlow();
   final ImagePicker _picker = ImagePicker();
+  final TextEditingController _vehicleController = TextEditingController();
   List<CarBrandModel> _brands = [];
   bool _loading = true;
   bool _error = false;
   int? _openFaq;
+  String? _vehicleError;
+  bool _lookupRunning = false;
+
+  /// True when the RC brand isn't in the catalog, so the next brand tap keeps the lookup.
+  bool _lookupAwaitingBrand = false;
 
   static const _faqs = [
     (
@@ -55,6 +70,24 @@ class _SellCarWizardScreenState extends State<SellCarWizardScreen> {
     _loadBrands();
   }
 
+  @override
+  void dispose() {
+    _vehicleController.dispose();
+    super.dispose();
+  }
+
+  /// After the user logs in from "Get Car Details", show the number they typed and run the
+  /// lookup they asked for. Runs once, and only if the login succeeded.
+  Future<void> _resumePendingLookup() async {
+    final number = _pendingLookupNumber;
+    if (number == null) return;
+    final prefs = await SharedPreferences.getInstance();
+    if (!(prefs.getBool('is_logged_in') ?? false) || !mounted) return;
+    _pendingLookupNumber = null;
+    _vehicleController.text = number;
+    _onGetCarDetails();
+  }
+
   Future<void> _loadBrands() async {
     setState(() {
       _loading = true;
@@ -67,6 +100,8 @@ class _SellCarWizardScreenState extends State<SellCarWizardScreen> {
         _brands = brands;
         _loading = false;
       });
+      // Wait for the brand list so the lookup result can be matched to a brand.
+      _resumePendingLookup();
     } catch (_) {
       if (!mounted) return;
       setState(() {
@@ -100,7 +135,11 @@ class _SellCarWizardScreenState extends State<SellCarWizardScreen> {
 
   Future<void> _onBrandTap(CarBrandModel brand) async {
     if (!await _ensureCanSell()) return;
+    // The RC brand wasn't in the catalog and the user is picking it now: keep the RC values.
+    final keepLookup = _lookupAwaitingBrand ? _flow.lookup : null;
+    _lookupAwaitingBrand = false;
     _flow.selectBrand(brand.brandName);
+    if (keepLookup != null) _flow.lookup = keepLookup;
     if (!mounted) return;
     await Navigator.of(context).push(MaterialPageRoute(
       settings: const RouteSettings(name: SellRoutes.model),
@@ -158,6 +197,139 @@ class _SellCarWizardScreenState extends State<SellCarWizardScreen> {
     _afterFlow();
   }
 
+  // ── "Get Car Details" (vehicle number lookup) ─────────────────────────────────────────────
+
+  /// Empty field: the RC photo shortcut as before. Otherwise look the vehicle number up.
+  Future<void> _onGetCarDetails() async {
+    if (_lookupRunning) return;
+    final number = VehicleNumber.clean(_vehicleController.text);
+    if (number.isEmpty) {
+      _onUploadRc();
+      return;
+    }
+    if (!VehicleNumber.isValid(number)) {
+      setState(() => _vehicleError = VehicleNumber.invalidMessage);
+      return;
+    }
+    setState(() => _vehicleError = null);
+    FocusScope.of(context).unfocus();
+
+    final prefs = await SharedPreferences.getInstance();
+    if (!mounted) return;
+    if (!(prefs.getBool('is_logged_in') ?? false)) {
+      // Return here after login and resume the lookup with the same number.
+      _pendingLookupNumber = number;
+      ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Please log in to look up your vehicle.')));
+      Navigator.of(context).push(MaterialPageRoute(
+        builder: (_) => const LoginScreen(origin: LoginOrigin.sell),
+      ));
+      return;
+    }
+    if (!await _ensureCanSell()) return;
+    await _lookupVehicle(number);
+  }
+
+  Future<void> _lookupVehicle(String number) async {
+    setState(() => _lookupRunning = true);
+    try {
+      final result = await _flow.repo.lookupVehicle(number);
+      if (!mounted) return;
+      await _continueWithLookup(result);
+    } on VehicleLookupException catch (e) {
+      if (!mounted) return;
+      if (e.statusCode == 400) {
+        // The server rejected the number itself: show it under the field.
+        setState(() => _vehicleError = VehicleNumber.invalidMessage);
+      } else {
+        _showLookupFailedSnackbar(_lookupFailureMessage(e.statusCode));
+      }
+    } catch (_) {
+      if (mounted) _showLookupFailedSnackbar(_lookupNotFoundMessage);
+    } finally {
+      if (mounted) setState(() => _lookupRunning = false);
+    }
+  }
+
+  /// Goes straight to the next screen with the RC values filled in. The backend matched the RC
+  /// to our catalog; the app only looks the ids up.
+  Future<void> _continueWithLookup(VehicleLookupResult result) async {
+    final match = result.matched;
+    final brand = match?.brandId == null
+        ? null
+        : _brands.where((b) => b.id == match!.brandId).firstOrNull;
+    if (brand == null) {
+      // The RC brand isn't in our catalog: stay here so the user picks it.
+      _flow.startFromLookup(result, null);
+      _lookupAwaitingBrand = true;
+      ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Select your car brand to continue.')));
+      setState(() {});
+      return;
+    }
+
+    _flow.startFromLookup(result, brand.brandName);
+    CarModelItem? model;
+    if (match?.modelId != null) {
+      try {
+        final models = await _flow.repo.getModels(brand.brandName);
+        model = models.where((m) => m.id == match!.modelId).firstOrNull;
+      } catch (_) {
+        // Not fatal: the user picks the model themselves.
+      }
+    }
+    if (!mounted) return;
+
+    if (model == null) {
+      // The model screen skips the variant screen when there's a lookup.
+      await Navigator.of(context).push(MaterialPageRoute(
+        settings: const RouteSettings(name: SellRoutes.model),
+        builder: (_) => SellModelScreen(flow: _flow),
+      ));
+    } else {
+      _flow.selectModel(model);
+      if (_flow.applyLookupVariant()) {
+        // The RC's brand_model already names the variant: skip model and variant screens, so
+        // Back from the wizard returns here.
+        _flow.applyLookup();
+        _flow.syncDraft();
+        await Navigator.of(context).push(MaterialPageRoute(
+          settings: const RouteSettings(name: SellRoutes.wizard),
+          builder: (_) => SellDetailsWizardScreen(flow: _flow),
+        ));
+      } else {
+        _flow.syncDraft();
+        await Navigator.of(context).push(MaterialPageRoute(
+          settings: const RouteSettings(name: SellRoutes.variant),
+          builder: (_) => SellVariantScreen(flow: _flow),
+        ));
+      }
+    }
+    _afterFlow();
+  }
+
+  static const _lookupNotFoundMessage =
+      'Vehicle details not found. Please add your car details manually.';
+
+  String _lookupFailureMessage(int? code) {
+    switch (code) {
+      case null:
+        return "Couldn't connect. Check your internet connection and try again.";
+      case 429:
+        return 'Too many lookups. Please add your car details manually.';
+      case 403:
+        return 'Please log in again to look up your vehicle.';
+      default:
+        // 502/503/504 and anything else: no details for this number right now.
+        return _lookupNotFoundMessage;
+    }
+  }
+
+  /// A lookup failed: tell the user to fill the ad in themselves, from the brand list below.
+  void _showLookupFailedSnackbar(String message) {
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+  }
+
   void _onBack() {
     if (widget.onBack != null) {
       widget.onBack!();
@@ -170,32 +342,41 @@ class _SellCarWizardScreenState extends State<SellCarWizardScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: Colors.white,
-      body: SafeArea(
-        child: Column(
-          children: [
-            SellToolbar(
-              height: 72,
-              counter: '1/10',
-              onBack: _onBack,
-              trailing: _freePill(),
+      body: Stack(
+        children: [
+          SafeArea(
+            child: Column(
+              children: [
+                SellToolbar(
+                  height: 72,
+                  counter: '1/10',
+                  onBack: _onBack,
+                  trailing: _freePill(),
+                ),
+                Expanded(
+                  child: ListView(
+                    padding: const EdgeInsets.only(bottom: 24),
+                    children: [
+                      _header(),
+                      _rcCard(),
+                      _orDivider(),
+                      _brandsSection(),
+                      _whySell(),
+                      _faq(),
+                      _footer(),
+                    ],
+                  ),
+                ),
+              ],
             ),
-            Expanded(
-              child: ListView(
-                padding: const EdgeInsets.only(bottom: 24),
-                children: [
-                  _header(),
-                  _rcCard(),
-                  _promoBadges(),
-                  _orDivider(),
-                  _brandsSection(),
-                  _whySell(),
-                  _faq(),
-                  _footer(),
-                ],
-              ),
+          ),
+          // Shown while the vehicle number lookup runs; the barrier also blocks taps underneath.
+          if (_lookupRunning)
+            const Positioned.fill(
+              child: ModalBarrier(dismissible: false, color: Color(0x66000000)),
             ),
-          ],
-        ),
+          if (_lookupRunning) const Center(child: CircularProgressIndicator()),
+        ],
       ),
     );
   }
@@ -315,16 +496,39 @@ class _SellCarWizardScreenState extends State<SellCarWizardScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Text("Upload your car's RC",
+            const Text('Post your ad in 1 minute',
                 style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: Colors.black)),
             const SizedBox(height: 4),
             const Text(
-              "Don't want to pick your car details manually? Just upload a photo of your car's Registration Certificate and continue.",
+              "Enter your vehicle number and we'll fill in your car's details for you. No number handy? Tap Get Car Details to upload your RC photo instead.",
               style: TextStyle(fontSize: 13, color: SellColors.slate500),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: _vehicleController,
+              textCapitalization: TextCapitalization.characters,
+              autocorrect: false,
+              enableSuggestions: false,
+              textInputAction: TextInputAction.done,
+              // Capitals only, no spaces/hyphens/symbols, whatever the keyboard sends.
+              inputFormatters: [
+                _VehicleNumberFormatter(),
+                LengthLimitingTextInputFormatter(VehicleNumber.maxLength),
+              ],
+              onChanged: (_) {
+                if (_vehicleError != null) setState(() => _vehicleError = null);
+              },
+              onSubmitted: (_) => _onGetCarDetails(),
+              decoration: InputDecoration(
+                labelText: 'Vehicle number (optional), e.g. RJ14AB1234',
+                errorText: _vehicleError,
+                border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
+                contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+              ),
             ),
             const SizedBox(height: 20),
             InkWell(
-              onTap: _onUploadRc,
+              onTap: _onGetCarDetails,
               borderRadius: BorderRadius.circular(12),
               child: Container(
                 height: 50,
@@ -337,7 +541,7 @@ class _SellCarWizardScreenState extends State<SellCarWizardScreen> {
                 child: const Stack(
                   alignment: Alignment.center,
                   children: [
-                    Text('Upload RC & Continue',
+                    Text('Get Car Details',
                         style: TextStyle(
                             fontSize: 16, fontWeight: FontWeight.w700, color: Colors.white)),
                     Align(
@@ -350,49 +554,6 @@ class _SellCarWizardScreenState extends State<SellCarWizardScreen> {
             ),
           ],
         ),
-      ),
-    );
-  }
-
-  Widget _promoBadges() {
-    Widget badge(IconData icon, Color bg, Color tint, String title, String sub) {
-      return Expanded(
-        child: Container(
-          margin: const EdgeInsets.symmetric(horizontal: 4),
-          padding: const EdgeInsets.all(12),
-          decoration: BoxDecoration(
-            color: SellColors.commentBg,
-            borderRadius: BorderRadius.circular(12),
-          ),
-          child: Column(
-            children: [
-              _circleIcon(icon, bg, tint),
-              const SizedBox(height: 8),
-              Text(title,
-                  textAlign: TextAlign.center,
-                  style: const TextStyle(
-                      fontSize: 12, fontWeight: FontWeight.w700, color: Colors.black)),
-              Text(sub,
-                  textAlign: TextAlign.center,
-                  style: const TextStyle(fontSize: 10, color: SellColors.greySubtitle)),
-            ],
-          ),
-        ),
-      );
-    }
-
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          badge(Icons.local_offer_outlined, SellColors.softPurple, SellColors.designPurple,
-              '100% Free', 'No hidden charges'),
-          badge(Icons.security, SellColors.softGreen, SellColors.green10, 'Secure & Safe',
-              'Data is protected'),
-          badge(Icons.support_agent, SellColors.softRed, const Color(0xFFEF4444),
-              'Instant Support', "We're here to help"),
-        ],
       ),
     );
   }
@@ -631,4 +792,14 @@ Future<void> showUploadLimitDialog(BuildContext context, String? message) {
       ],
     ),
   );
+}
+
+/// Uppercases the vehicle number and drops spaces, hyphens and symbols as the user types.
+class _VehicleNumberFormatter extends TextInputFormatter {
+  @override
+  TextEditingValue formatEditUpdate(TextEditingValue oldValue, TextEditingValue newValue) {
+    final text = VehicleNumber.clean(newValue.text);
+    if (text == newValue.text) return newValue;
+    return TextEditingValue(text: text, selection: TextSelection.collapsed(offset: text.length));
+  }
 }

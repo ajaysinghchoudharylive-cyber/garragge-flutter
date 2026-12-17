@@ -51,6 +51,10 @@ class ApiConstants {
   static String variantsOf(String brandName, int modelId) =>
       "cars/${Uri.encodeComponent(brandName)}/models/$modelId/variants";
 
+  /// POST {vehicleId} (logged-in user) -> RC fields + `matched` catalog values. 400 = bad number,
+  /// 429 = too many lookups, 502/503/504 = RC provider failed or isn't configured.
+  static const String vehicleLookup = "cars/vehicle-lookup";
+
   /// POST multipart: parts `carDetails` (JSON), `file` (images), optional `rcFile`; query `draftId`.
   static const String postAd = "cars/postad";
 
@@ -59,6 +63,19 @@ class ApiConstants {
 
   /// GET (public) -> admin flags incl. `uploadLimitEnabled`.
   static const String featureFlags = "cars/feature-flags";
+
+  // ── Payments (server-authoritative Razorpay flow, same as the Android/web apps) ──
+  /// POST ?userId= body {planId, carListingId?, city?} -> {orderId, keyId, amount, currency, ...}
+  static const String paymentCreateOrder = "cars/payment/create-order";
+
+  /// POST {razorpayOrderId, razorpayPaymentId, razorpaySignature} -> status (fast path).
+  static const String paymentVerify = "cars/payment/verify";
+
+  /// GET ?orderId= -> {status: CREATED|PAID|ACTIVATED|FAILED, activated, ...}
+  static const String paymentStatus = "cars/payment/status";
+
+  /// POST ?orderId= -> asks Razorpay directly (webhook-independent fallback). Idempotent.
+  static const String paymentReconcile = "cars/payment/reconcile";
 
   // Remote drafts
   static const String drafts = "cars/drafts";
