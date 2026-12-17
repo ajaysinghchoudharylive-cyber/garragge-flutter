@@ -93,7 +93,7 @@ class _SellVariantScreenState extends State<SellVariantScreen> {
 
   Future<void> _onVariantTap(CarVariantItem v) async {
     if (!v.isOther && _flow.lookup != null) {
-      final lookedUpFuel = SellCarFlow.normalizeFuel(_flow.lookup?.fuel);
+      final lookedUpFuel = SellCarFlow.normalizeFuel(_flow.lookupMatch?.fuelType);
       final selectedFuel = SellCarFlow.normalizeFuel(v.resolvedFuelType);
       if (lookedUpFuel != null && selectedFuel != null && lookedUpFuel != selectedFuel) {
         ScaffoldMessenger.of(context).showSnackBar(const SnackBar(

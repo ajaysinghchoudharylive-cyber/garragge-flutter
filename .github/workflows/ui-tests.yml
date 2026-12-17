@@ -1,0 +1,169 @@
+# Runs Maestro UI flows on an Android emulator and/or an iOS simulator.
+#
+# Actions tab -> "UI tests (Maestro)" -> Run workflow, then pick:
+#   platform   android / ios / both
+#   flow       which feature to test (a folder under maestro/)
+#   script_url optional https link to ONE Maestro .yaml (e.g. a raw gist URL).
+#              Empty: run every flow committed in maestro/<flow>/.
+#              Set:   run only that downloaded script.
+# GitHub's form cannot upload files, so a link (or committing the script) is the way to attach one.
+# Results appear on the run page (summary table) and as downloadable artifacts.
+#
+# To offer a new flow in the dropdown: add maestro/<name>/*.yaml and add <name> to "flow" below.
+
+name: UI tests (Maestro)
+
+on:
+  workflow_dispatch:
+    inputs:
+      platform:
+        description: "Platform to test"
+        type: choice
+        options: [android, ios, both]
+        default: android
+      flow:
+        description: "Flow to test (folder under maestro/)"
+        type: choice
+        options: [login]
+        default: login
+      script_url:
+        description: "Optional: https link to a Maestro .yaml to run instead of the committed flows"
+        type: string
+        required: false
+  pull_request:
+    branches: [main]
+
+concurrency:
+  group: ui-tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  android:
+    # Pull requests run both platforms with the committed login flows.
+    if: github.event_name == 'pull_request' || inputs.platform != 'ios'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      FLOW: ${{ inputs.flow || 'login' }}
+      SCRIPT_URL: ${{ inputs.script_url }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Pick flows to run
+        run: bash .github/scripts/resolve-flows.sh
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - run: flutter pub get
+
+      # The release build type is signed with the debug key (android/app/build.gradle.kts),
+      # so this APK installs on an emulator without extra signing setup.
+      - name: Build APK
+        run: flutter build apk --release
+
+      - name: Install Maestro
+        run: |
+          curl -fsSL "https://get.maestro.mobile.dev" | bash
+          echo "$HOME/.maestro/bin" >> "$GITHUB_PATH"
+
+      # The emulator needs KVM to be fast enough on GitHub's Linux runners.
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      # google_apis image: Firebase phone auth needs Google Play services.
+      - name: Run flows on emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: true
+          script: |
+            adb install -r build/app/outputs/flutter-apk/app-release.apk
+            maestro test "$FLOW_TARGET" --format junit --output maestro-android-report.xml
+
+      - name: Show results
+        if: always()
+        run: python3 .github/scripts/junit-summary.py maestro-android-report.xml "Android"
+
+      - name: Upload results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: maestro-android
+          path: |
+            maestro-android-report.xml
+            ~/.maestro/tests/**
+          retention-days: 14
+
+  ios:
+    if: github.event_name == 'pull_request' || inputs.platform != 'android'
+    runs-on: macos-latest
+    timeout-minutes: 60
+    env:
+      FLOW: ${{ inputs.flow || 'login' }}
+      SCRIPT_URL: ${{ inputs.script_url }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Pick flows to run
+        run: bash .github/scripts/resolve-flows.sh
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - run: flutter pub get
+
+      - name: Generate app icons
+        run: dart run flutter_launcher_icons
+
+      # Simulators cannot run the unsigned device build used for Device Farm, so this
+      # workflow makes its own simulator build.
+      - name: Build iOS simulator app
+        run: flutter build ios --simulator --debug
+
+      - name: Install Maestro
+        run: |
+          curl -fsSL "https://get.maestro.mobile.dev" | bash
+          echo "$HOME/.maestro/bin" >> "$GITHUB_PATH"
+
+      - name: Boot simulator and install app
+        run: |
+          set -euo pipefail
+          UDID=$(xcrun simctl list devices available -j \
+            | jq -r '[.devices | to_entries[] | select(.key | test("iOS")) | .value[] | select(.name | test("iPhone"))][0].udid')
+          echo "Using simulator $UDID"
+          xcrun simctl boot "$UDID"
+          xcrun simctl bootstatus "$UDID" -b
+          xcrun simctl install "$UDID" build/ios/iphonesimulator/Runner.app
+
+      - name: Run flows on simulator
+        run: maestro test "$FLOW_TARGET" --format junit --output maestro-ios-report.xml
+
+      - name: Show results
+        if: always()
+        run: python3 .github/scripts/junit-summary.py maestro-ios-report.xml "iOS"
+
+      - name: Upload results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: maestro-ios
+          path: |
+            maestro-ios-report.xml
+            ~/.maestro/tests/**
+          retention-days: 14

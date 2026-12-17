@@ -27,7 +27,6 @@ class SellCarFlow {
   final SellCarFormData form = SellCarFormData();
   int? remoteDraftId;
   bool _creatingDraft = false;
-  VehicleLookup? lookup;
 
   /// Set once the ad is posted; the brand screen then starts a fresh flow.
   bool posted = false;
@@ -42,6 +41,7 @@ class SellCarFlow {
     _resetAd();
     form.brandName = brandName;
     lookup = result;
+    form.lookupFlow = true;
   }
 
   /// The RC's brand_model (e.g. "SCORPIO-N D AT 4WD Z8L 7S") already names the variant, so the
@@ -149,7 +149,6 @@ class SellCarFlow {
     final state = form.state;
     final name = form.ownerName;
     form.clear();
-    lookup = null;
     form.userId = userId;
     form.phoneNumber = phone;
     form.city = city;
@@ -157,36 +156,6 @@ class SellCarFlow {
     form.ownerName = name;
     remoteDraftId = null;
     lookup = null;
-  }
-
-  void startLookup(VehicleLookup result) {
-    _resetAd();
-    lookup = result;
-    form.lookupFlow = true;
-  }
-
-  void applyLookup() {
-    final result = lookup;
-    if (result == null) return;
-    final date = DateTime.tryParse(result.registrationDate ?? '');
-    if (form.registrationYear == null &&
-        date != null && date.year >= 1886 && date.year <= DateTime.now().year) {
-      form.registrationYear = date.year;
-    }
-    final count = int.tryParse(result.ownerCount ?? '');
-    if (form.owner == null && count != null && count > 0) {
-      form.owner = switch (count) {
-        1 => '1st owner',
-        2 => '2nd owner',
-        3 => '3rd owner',
-        4 => '4th owner',
-        _ => 'Beyond 4th owner',
-      };
-    }
-    form.fuelType ??= normalizeFuel(result.fuel);
-    if (form.seatingCapacity == null && (int.tryParse(result.seats ?? '') ?? 0) > 0) {
-      form.seatingCapacity = result.seats;
-    }
   }
 
   /// "Upload RC & Continue": no car details, only photos + RC.

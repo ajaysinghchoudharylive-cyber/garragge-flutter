@@ -19,17 +19,6 @@ class SellCarRepository {
 
   SellCarRepository({Dio? dio}) : _dio = dio ?? ApiClient.dio;
 
-  Future<VehicleLookup> lookupVehicle(String registration) async {
-    final response = await _dio.post<dynamic>(
-      ApiConstants.vehicleLookup,
-      data: {'vehicleId': registration},
-    );
-    if (response.data is! Map) {
-      throw const FormatException('Invalid vehicle lookup response');
-    }
-    return VehicleLookup.fromJson(Map<String, dynamic>.from(response.data as Map));
-  }
-
   // ── Brands / models / variants / years ───────────────────────────────────────
 
   /// GET cars/carLogoAndNames

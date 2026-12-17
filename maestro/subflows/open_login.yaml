@@ -1,0 +1,9 @@
+# Shared steps: start the app as a guest and open the "Login or Signup" screen.
+# Guests land on Home; login lives under the More tab ("Login to continue").
+appId: com.acho.app
+---
+- clearState
+- launchApp
+- tapOn: "More"
+- tapOn: "Login to continue"
+- assertVisible: "Login or Signup"

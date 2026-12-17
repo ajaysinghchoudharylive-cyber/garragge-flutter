@@ -1,0 +1,10 @@
+appId: com.acho.app
+name: Login - only digits are accepted and input is capped at 10
+---
+- runFlow: ../subflows/open_login.yaml
+- tapOn: "00000 00000"
+# Letters and symbols are dropped; digits beyond the 10th are ignored.
+- inputText: "ab98-76543210999"
+- assertVisible: "9876543210"
+- assertNotVisible: "ab.*"
+- assertNotVisible: "98765432109.*"

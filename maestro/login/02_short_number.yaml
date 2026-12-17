@@ -1,0 +1,11 @@
+appId: com.acho.app
+name: Login - number shorter than 10 digits is rejected
+---
+- runFlow: ../subflows/open_login.yaml
+- tapOn: "00000 00000"
+- inputText: "98765"
+- tapOn: "Continue"
+- assertVisible: "Please enter a correct 10-digit phone number"
+# OK clears the field (onOk -> _phoneController.clear()).
+- tapOn: "OK"
+- assertNotVisible: "98765"
