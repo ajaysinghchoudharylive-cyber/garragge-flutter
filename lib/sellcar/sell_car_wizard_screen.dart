@@ -275,10 +275,7 @@ class _SellCarWizardScreenState extends State<SellCarWizardScreen> {
   /// Goes straight to the next screen with the RC values filled in. The backend matched the RC
   /// to our catalog; the app only looks the ids up.
   Future<void> _continueWithLookup(VehicleLookupResult result) async {
-    final match = result.matched;
-    final brand = match?.brandId == null
-        ? null
-        : _brands.where((b) => b.id == match!.brandId).firstOrNull;
+    final brand = SellCarFlow.findLookupBrand(result, _brands);
     if (brand == null) {
       // The RC brand isn't in our catalog: stay here so the user picks it.
       _flow.startFromLookup(result, null);
@@ -291,13 +288,11 @@ class _SellCarWizardScreenState extends State<SellCarWizardScreen> {
 
     _flow.startFromLookup(result, brand.brandName);
     CarModelItem? model;
-    if (match?.modelId != null) {
-      try {
-        final models = await _flow.repo.getModels(brand.brandName);
-        model = models.where((m) => m.id == match!.modelId).firstOrNull;
-      } catch (_) {
-        // Not fatal: the user picks the model themselves.
-      }
+    try {
+      final models = await _flow.repo.getModels(brand.brandName);
+      model = SellCarFlow.findLookupModel(result, brand.brandName, models);
+    } catch (_) {
+      // Not fatal: the user picks the model themselves.
     }
     if (!mounted) return;
 

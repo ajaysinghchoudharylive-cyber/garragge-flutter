@@ -1,3 +1,4 @@
+import 'package:carsbuzz/models/car_brand_model.dart';
 import 'package:carsbuzz/sellcar/models/sell_car_models.dart';
 import 'package:carsbuzz/sellcar/models/vehicle_lookup.dart';
 import 'package:carsbuzz/sellcar/sell_car_flow.dart';
@@ -49,5 +50,73 @@ void main() {
     flow.selectBrand('Second');
     expect(flow.lookup, isNull);
     expect(flow.form.lookupFlow, isFalse);
+  });
+
+  test('lookup resolves catalog entries by name and RC model text', () {
+    const result = VehicleLookupResult(
+      brand: 'MARUTI SUZUKI INDIA LTD',
+      model: 'MARUTI FRONX DELTA+',
+      matched: VehicleLookupMatch(),
+    );
+    final brand = SellCarFlow.findLookupBrand(result, [
+      CarBrandModel(id: 1, brandName: 'Maruti Suzuki'),
+    ]);
+    expect(brand?.id, 1);
+
+    final model = SellCarFlow.findLookupModel(result, brand?.brandName, const [
+      CarModelItem(id: 2, name: 'Fronx'),
+      CarModelItem(id: 3, name: 'Fronx EV'),
+    ]);
+    expect(model?.name, 'Fronx');
+  });
+
+  test('switching models and variants clears dependent details', () {
+    final flow = SellCarFlow();
+    flow.selectModel(const CarModelItem(id: 1, name: 'First'));
+    flow.form.registrationYear = 2020;
+    flow.form.kmDriven = '10,000';
+    flow.form.carPrice = '500,000';
+    flow.form.color = 'Black';
+    flow.form.owner = '1st owner';
+    flow.selectModel(const CarModelItem(id: 2, name: 'Second'));
+
+    expect(flow.form.registrationYear, isNull);
+    expect(flow.form.kmDriven, isNull);
+    expect(flow.form.carPrice, isNull);
+    expect(flow.form.color, isNull);
+    expect(flow.form.owner, isNull);
+
+    flow.selectVariant(const CarVariantItem(id: 10, name: 'Base'));
+    flow.form.registrationYear = 2022;
+    flow.form.kmDriven = '20,000';
+    flow.selectVariant(const CarVariantItem(id: 11, name: 'Top'));
+    expect(flow.form.registrationYear, isNull);
+    expect(flow.form.kmDriven, isNull);
+  });
+
+  test('reselecting the same model preserves the current car details', () {
+    final flow = SellCarFlow();
+    const model = CarModelItem(id: 1, name: 'Model');
+    flow.selectModel(model);
+    flow.selectVariant(const CarVariantItem(id: 10, name: 'Variant'));
+    flow.form.registrationYear = 2022;
+    flow.form.kmDriven = '20,000';
+    flow.selectModel(model);
+
+    expect(flow.form.variantName, 'Variant');
+    expect(flow.form.registrationYear, 2022);
+    expect(flow.form.kmDriven, '20,000');
+  });
+
+  test('lookup only locks a color while the RC color is still selected', () {
+    final flow = SellCarFlow();
+    flow.startFromLookup(
+      const VehicleLookupResult(matched: VehicleLookupMatch(color: 'Black')),
+      'Example',
+    );
+    flow.form.color = 'Black';
+    expect(flow.isLockedByLookup(SummaryType.color), isTrue);
+    flow.form.color = 'White';
+    expect(flow.isLockedByLookup(SummaryType.color), isFalse);
   });
 }
