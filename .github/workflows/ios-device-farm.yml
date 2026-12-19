@@ -79,7 +79,6 @@ jobs:
       # Temporary debugging: prints the OIDC claims AWS will check against the trust policy
       # (the token itself is not printed). Remove once the AWS login works.
       - name: Debug OIDC claims
-        if: ${{ false }}
         env:
           ROLE_ARN: ${{ secrets.AWS_ROLE_ARN }}
         run: |
@@ -92,14 +91,12 @@ jobs:
           echo "AWS_ROLE_ARN has whitespace: $(echo -n "$ROLE_ARN" | grep -c '[[:space:]]')"
 
       - name: Configure AWS credentials (OIDC)
-        if: ${{ false }}
         uses: aws-actions/configure-aws-credentials@v4
         with:
           role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
           aws-region: ${{ env.AWS_REGION }}
 
       - name: Upload .ipa to AWS Device Farm
-        if: ${{ false }}
         env:
           PROJECT_ARN: ${{ secrets.DEVICE_FARM_PROJECT_ARN }}
         run: |
