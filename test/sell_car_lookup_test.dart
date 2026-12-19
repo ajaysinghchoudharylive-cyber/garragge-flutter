@@ -33,13 +33,23 @@ void main() {
     expect(flow.form.ownersType, 'Dealer');
   });
 
-  test('unknown variant still requires sale details in lookup flow', () {
+  test('other model can be posted after completing sale details without an RC photo', () {
     final flow = SellCarFlow();
     flow.startLookup(const VehicleLookup());
     flow.selectBrand('Example');
     flow.selectOtherModel('Unlisted');
-    expect(flow.form.requiresRc, isTrue);
+    expect(flow.form.otherModel, isTrue);
     expect(flow.form.isReadyToPost, isFalse);
+
+    flow.form.registrationYear = 2022;
+    flow.form.owner = '1st owner';
+    flow.form.carPrice = '1,00,000';
+    flow.form.kmDriven = '0 Km - 10,000 Km';
+    flow.form.fuelType = 'Petrol';
+    flow.form.transmission = 'Manual';
+    flow.form.ownersType = 'Individual';
+    flow.form.color = 'Black';
+    expect(flow.form.isReadyToPost, isTrue);
   });
 
   test('switching a selected brand clears lookup details', () {

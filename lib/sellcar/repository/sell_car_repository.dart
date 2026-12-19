@@ -127,7 +127,6 @@ class SellCarRepository {
   /// POST cars/postad (multipart), identical to the Android request:
   /// - part `carDetails`: the ad as JSON (content-type application/json)
   /// - repeated part `file`: one per photo
-  /// - optional part `rcFile`: RC proof photo (required when an "Other" option was picked)
   /// - query `draftId`: the server removes that draft once the ad is saved
   Future<PostAdResult> postAd(
     SellCarFormData formData, {
@@ -149,14 +148,6 @@ class SellCarRepository {
         form.files.add(MapEntry(
           'file',
           await MultipartFile.fromFile(path, filename: _fileName(path)),
-        ));
-      }
-
-      final rc = formData.rcImagePath;
-      if (formData.requiresRc && rc != null && rc.isNotEmpty) {
-        form.files.add(MapEntry(
-          'rcFile',
-          await MultipartFile.fromFile(rc, filename: _fileName(rc)),
         ));
       }
 

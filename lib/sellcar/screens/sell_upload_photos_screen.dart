@@ -8,7 +8,7 @@ import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 
 /// Photo upload, a port of the Android UploadAndCapture fragment
-/// (activity_upload_and_capture.xml): stepper, optional RC card, "Car Photos" with a counter
+/// (activity_upload_and_capture.xml): stepper, "Car Photos" with a counter
 /// pill, 3-column photo grid, dashed "Add More Photos" card, tips card, and "Next".
 class SellUploadPhotosScreen extends StatefulWidget {
   final SellCarFlow flow;
@@ -27,9 +27,7 @@ class _SellUploadPhotosScreenState extends State<SellUploadPhotosScreen> {
 
   SellCarFlow get _flow => widget.flow;
   List<String> get _photos => _flow.form.imagePaths;
-  bool get _hasRc => (_flow.form.rcImagePath ?? '').isNotEmpty;
-  bool get _canContinue =>
-      _photos.length >= _minPhotos && (!_flow.form.requiresRc || _hasRc);
+  bool get _canContinue => _photos.length >= _minPhotos;
 
   void _toast(String text) {
     ScaffoldMessenger.of(context)
@@ -90,19 +88,7 @@ class _SellUploadPhotosScreenState extends State<SellUploadPhotosScreen> {
     }
   }
 
-  Future<void> _pickRc() async {
-    final source = await _askSource();
-    if (source == null) return;
-    final image =
-        await _picker.pickImage(source: source, imageQuality: 80, maxWidth: 1920, maxHeight: 1920);
-    if (image != null) setState(() => _flow.form.rcImagePath = image.path);
-  }
-
   void _onNext() {
-    if (_flow.form.requiresRc && !_hasRc) {
-      _toast("Please upload a photo of your car's RC");
-      return;
-    }
     Navigator.of(context).push(MaterialPageRoute(
       settings: const RouteSettings(name: SellRoutes.checklist),
       builder: (_) => SellChecklistScreen(flow: _flow),
@@ -122,7 +108,6 @@ class _SellUploadPhotosScreenState extends State<SellUploadPhotosScreen> {
               child: ListView(
                 padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
                 children: [
-                  if (_flow.form.requiresRc) _rcCard(),
                   _photosHeader(),
                   const SizedBox(height: 8),
                   if (_photos.isNotEmpty)
@@ -152,58 +137,6 @@ class _SellUploadPhotosScreenState extends State<SellUploadPhotosScreen> {
               ),
           ],
         ),
-      ),
-    );
-  }
-
-  Widget _rcCard() {
-    return Container(
-      margin: const EdgeInsets.only(bottom: 8),
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: SellColors.slate200),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const Text('Car RC photo (required)',
-              style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: Colors.black)),
-          const SizedBox(height: 2),
-          const Text(
-            "Upload a clear photo of your car's Registration Certificate so we can verify the details.",
-            style: TextStyle(fontSize: 13, color: SellColors.slate500),
-          ),
-          if (_hasRc) ...[
-            const SizedBox(height: 12),
-            ClipRRect(
-              borderRadius: BorderRadius.circular(8),
-              child: Container(
-                height: 160,
-                width: double.infinity,
-                color: const Color(0xFFECEFF3),
-                child: Image.file(File(_flow.form.rcImagePath!), fit: BoxFit.cover),
-              ),
-            ),
-          ],
-          const SizedBox(height: 12),
-          SizedBox(
-            width: double.infinity,
-            height: 48,
-            child: OutlinedButton.icon(
-              onPressed: _pickRc,
-              icon: const Icon(Icons.photo_camera_outlined, size: 20),
-              label: Text(_hasRc ? 'Change RC photo' : 'Upload RC photo',
-                  style: const TextStyle(fontWeight: FontWeight.w600)),
-              style: OutlinedButton.styleFrom(
-                foregroundColor: AppColors.accent,
-                side: const BorderSide(color: AppColors.accent),
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-              ),
-            ),
-          ),
-        ],
       ),
     );
   }

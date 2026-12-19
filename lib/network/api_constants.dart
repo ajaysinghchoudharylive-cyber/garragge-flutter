@@ -55,7 +55,7 @@ class ApiConstants {
   /// 429 = too many lookups, 502/503/504 = RC provider failed or isn't configured.
   static const String vehicleLookup = "cars/vehicle-lookup";
 
-  /// POST multipart: parts `carDetails` (JSON), `file` (images), optional `rcFile`; query `draftId`.
+  /// POST multipart: parts `carDetails` (JSON) and `file` (images); query `draftId`.
   static const String postAd = "cars/postad";
 
   /// GET ?userId= -> {canUpload, hasUploadPlan, unlimitedUploads, freeUploadsRemaining, ...}

@@ -5,20 +5,17 @@ import 'package:carsbuzz/sellcar/models/sell_car_models.dart';
 import 'package:carsbuzz/sellcar/models/vehicle_lookup.dart';
 import 'package:carsbuzz/sellcar/screens/sell_details_wizard_screen.dart';
 import 'package:carsbuzz/sellcar/screens/sell_model_screen.dart';
-import 'package:carsbuzz/sellcar/screens/sell_upload_photos_screen.dart';
 import 'package:carsbuzz/sellcar/screens/sell_variant_screen.dart';
 import 'package:carsbuzz/sellcar/sell_car_flow.dart';
 import 'package:carsbuzz/sellcar/widgets/sell_ui.dart';
 import 'package:carsbuzz/theme/app_colors.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:image_picker/image_picker.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 /// Sell tab entry, a port of the Android SelectYourCarBrandFragment
-/// (fragment_select_your_car_brand.xml + SelectYourCarBrandMainAdapter): header, "Upload your
-/// car's RC" card, promo badges, Brands grid, Why sell, FAQ, footer. Tapping a brand opens the
-/// model screen; the RC card jumps straight to photo upload.
+/// (fragment_select_your_car_brand.xml + SelectYourCarBrandMainAdapter): header, vehicle lookup,
+/// promo badges, Brands grid, Why sell, FAQ, footer. Tapping a brand opens the model screen.
 ///
 /// The class keeps its old name so existing callers (`const SellCarWizardScreen()`) still work.
 class SellCarWizardScreen extends StatefulWidget {
@@ -39,7 +36,6 @@ class _SellCarWizardScreenState extends State<SellCarWizardScreen> {
   static const _pendingLookupMaxAge = Duration(minutes: 10);
 
   SellCarFlow _flow = SellCarFlow();
-  final ImagePicker _picker = ImagePicker();
   final TextEditingController _vehicleController = TextEditingController();
   List<CarBrandModel> _brands = [];
   bool _loading = true;
@@ -167,50 +163,9 @@ class _SellCarWizardScreenState extends State<SellCarWizardScreen> {
     });
   }
 
-  Future<void> _onUploadRc() async {
-    if (!await _ensureCanSell()) return;
-    if (!mounted) return;
-    final source = await showModalBottomSheet<ImageSource>(
-      context: context,
-      backgroundColor: Colors.white,
-      shape: const RoundedRectangleBorder(
-          borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
-      builder: (ctx) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 20, 16, 16),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              ListTile(
-                leading: const Icon(Icons.photo_camera_outlined, color: AppColors.accent),
-                title: const Text('Take a photo'),
-                onTap: () => Navigator.pop(ctx, ImageSource.camera),
-              ),
-              ListTile(
-                leading: const Icon(Icons.photo_library_outlined, color: AppColors.accent),
-                title: const Text('Choose from gallery'),
-                onTap: () => Navigator.pop(ctx, ImageSource.gallery),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-    if (source == null) return;
-    final image = await _picker.pickImage(
-        source: source, imageQuality: 80, maxWidth: 1920, maxHeight: 1920);
-    if (image == null || !mounted) return;
-    _flow.startRcShortcut(image.path);
-    await Navigator.of(context).push(MaterialPageRoute(
-      settings: const RouteSettings(name: SellRoutes.upload),
-      builder: (_) => SellUploadPhotosScreen(flow: _flow),
-    ));
-    _afterFlow();
-  }
-
   // ── "Get Car Details" (vehicle number lookup) ─────────────────────────────────────────────
 
-  /// Empty field: the RC photo shortcut as before. Otherwise look the vehicle number up.
+  /// Look up the car details for the entered vehicle number.
   Future<void> _onGetCarDetails() async {
     if (_lookupRunning) return;
     // What the seller asks for now always wins over a number saved before an earlier login.
@@ -218,7 +173,7 @@ class _SellCarWizardScreenState extends State<SellCarWizardScreen> {
     _pendingLookupSavedAt = null;
     final number = VehicleNumber.clean(_vehicleController.text);
     if (number.isEmpty) {
-      _onUploadRc();
+      setState(() => _vehicleError = VehicleNumber.invalidMessage);
       return;
     }
     if (!VehicleNumber.isValid(number)) {
@@ -374,7 +329,7 @@ class _SellCarWizardScreenState extends State<SellCarWizardScreen> {
                     padding: const EdgeInsets.only(bottom: 24),
                     children: [
                       _header(),
-                      _rcCard(),
+                      _vehicleLookupCard(),
                       _orDivider(),
                       _brandsSection(),
                       _whySell(),
@@ -500,7 +455,7 @@ class _SellCarWizardScreenState extends State<SellCarWizardScreen> {
     );
   }
 
-  Widget _rcCard() {
+  Widget _vehicleLookupCard() {
     return Card(
       margin: const EdgeInsets.all(12),
       color: Colors.white,
@@ -516,7 +471,7 @@ class _SellCarWizardScreenState extends State<SellCarWizardScreen> {
                 style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: Colors.black)),
             const SizedBox(height: 4),
             const Text(
-              "Enter your vehicle number and we'll fill in your car's details for you. No number handy? Tap Get Car Details to upload your RC photo instead.",
+              "Enter your vehicle number and we'll fill in your car's details for you, or choose your car brand below.",
               style: TextStyle(fontSize: 13, color: SellColors.slate500),
             ),
             const SizedBox(height: 12),
@@ -536,7 +491,7 @@ class _SellCarWizardScreenState extends State<SellCarWizardScreen> {
               },
               onSubmitted: (_) => _onGetCarDetails(),
               decoration: InputDecoration(
-                labelText: 'Vehicle number (optional), e.g. RJ14AB1234',
+                labelText: 'Vehicle number, e.g. RJ14AB1234',
                 errorText: _vehicleError,
                 border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
                 contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),

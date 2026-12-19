@@ -1,6 +1,5 @@
 import 'package:carsbuzz/sellcar/models/sell_car_models.dart';
 import 'package:carsbuzz/sellcar/screens/sell_details_wizard_screen.dart';
-import 'package:carsbuzz/sellcar/screens/sell_upload_photos_screen.dart';
 import 'package:carsbuzz/sellcar/screens/sell_variant_screen.dart';
 import 'package:carsbuzz/sellcar/screens/sell_details_wizard_screen.dart';
 import 'package:carsbuzz/sellcar/sell_car_flow.dart';
@@ -82,12 +81,10 @@ class _SellModelScreenState extends State<SellModelScreen> {
       _flow.selectOtherModel(typed);
       if (_flow.lookup != null) _flow.applyLookup();
       _flow.syncDraft();
-      // Android: an unlisted model skips variant and details and goes straight to photos + RC.
+      // An unlisted model has no catalog variant, but the seller still completes the car details.
       await Navigator.of(context).push(MaterialPageRoute(
-        settings: RouteSettings(name: _flow.lookup != null ? SellRoutes.wizard : SellRoutes.upload),
-        builder: (_) => _flow.lookup != null
-            ? SellDetailsWizardScreen(flow: _flow)
-            : SellUploadPhotosScreen(flow: _flow),
+        settings: const RouteSettings(name: SellRoutes.wizard),
+        builder: (_) => SellDetailsWizardScreen(flow: _flow),
       ));
     } else {
       _flow.selectModel(model);

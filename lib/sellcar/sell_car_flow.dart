@@ -233,7 +233,7 @@ class SellCarFlow {
 
   /// Starts a fresh ad for [brand]. Picking a different brand clears everything after it.
   void selectBrand(String brand) {
-    if (form.brandName != brand || form.rcShortcut) {
+    if (form.brandName != brand) {
       final firstLookupBrand = form.brandName == null ? lookup : null;
       _resetAd();
       lookup = firstLookupBrand;
@@ -257,13 +257,6 @@ class SellCarFlow {
     form.ownerName = name;
     remoteDraftId = null;
     lookup = null;
-  }
-
-  /// "Upload RC & Continue": no car details, only photos + RC.
-  void startRcShortcut(String rcPath) {
-    _resetAd();
-    form.rcShortcut = true;
-    form.rcImagePath = rcPath;
   }
 
   void selectModel(CarModelItem model) {
