@@ -43,6 +43,10 @@ Release builds use manual signing with `APP_STORE_APP_PROFILE` and
 `APP_STORE_EXTENSION_PROFILE` set to the installed profile UUIDs. Debug builds retain automatic
 signing.
 
+The separate **iOS build (unsigned IPA)** workflow keeps an unsigned artifact for manual Device
+Farm uploads. Device Farm normally re-signs the app, removing push-notification and other
+entitlements.
+
 ## Getting Started
 
 This project is a starting point for a Flutter application.
