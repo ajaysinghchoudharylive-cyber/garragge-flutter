@@ -35,6 +35,8 @@ class _SellCarWizardScreenState extends State<SellCarWizardScreen> {
   /// Vehicle number typed before being sent to login. Static because login replaces the whole
   /// app shell, which recreates this screen; the lookup resumes once brands have loaded.
   static String? _pendingLookupNumber;
+  static DateTime? _pendingLookupSavedAt;
+  static const _pendingLookupMaxAge = Duration(minutes: 10);
 
   SellCarFlow _flow = SellCarFlow();
   final ImagePicker _picker = ImagePicker();
@@ -83,7 +85,16 @@ class _SellCarWizardScreenState extends State<SellCarWizardScreen> {
     if (number == null) return;
     final prefs = await SharedPreferences.getInstance();
     if (!(prefs.getBool('is_logged_in') ?? false) || !mounted) return;
+    final savedAt = _pendingLookupSavedAt;
     _pendingLookupNumber = null;
+    _pendingLookupSavedAt = null;
+    // Only resume right after the login it was saved for; an older number is never looked up
+    // on its own, and never replaces what the seller has typed.
+    if (savedAt == null || DateTime.now().difference(savedAt) > _pendingLookupMaxAge) return;
+    if (_vehicleController.text.isNotEmpty &&
+        VehicleNumber.clean(_vehicleController.text) != number) {
+      return;
+    }
     _vehicleController.text = number;
     _onGetCarDetails();
   }
@@ -202,6 +213,9 @@ class _SellCarWizardScreenState extends State<SellCarWizardScreen> {
   /// Empty field: the RC photo shortcut as before. Otherwise look the vehicle number up.
   Future<void> _onGetCarDetails() async {
     if (_lookupRunning) return;
+    // What the seller asks for now always wins over a number saved before an earlier login.
+    _pendingLookupNumber = null;
+    _pendingLookupSavedAt = null;
     final number = VehicleNumber.clean(_vehicleController.text);
     if (number.isEmpty) {
       _onUploadRc();
@@ -219,6 +233,7 @@ class _SellCarWizardScreenState extends State<SellCarWizardScreen> {
     if (!(prefs.getBool('is_logged_in') ?? false)) {
       // Return here after login and resume the lookup with the same number.
       _pendingLookupNumber = number;
+      _pendingLookupSavedAt = DateTime.now();
       ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('Please log in to look up your vehicle.')));
       Navigator.of(context).push(MaterialPageRoute(
@@ -235,6 +250,12 @@ class _SellCarWizardScreenState extends State<SellCarWizardScreen> {
     try {
       final result = await _flow.repo.lookupVehicle(number);
       if (!mounted) return;
+      // Never fill the ad with another vehicle's details.
+      final plate = result.licensePlate == null ? null : VehicleNumber.clean(result.licensePlate!);
+      if (plate != null && plate.isNotEmpty && plate != number) {
+        _showLookupFailedSnackbar(_lookupNotFoundMessage);
+        return;
+      }
       await _continueWithLookup(result);
     } on VehicleLookupException catch (e) {
       if (!mounted) return;

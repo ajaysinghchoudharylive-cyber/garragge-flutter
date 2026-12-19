@@ -9,16 +9,20 @@ class VehicleLookupResult {
   /// Raw RC model, e.g. "SCORPIO-N D AT 4WD Z8L 7S". It already names the variant.
   final String? model;
 
+  /// Plate the RC details belong to, used to drop a result for a different number.
+  final String? licensePlate;
+
   /// Null when the backend is older than the decoder.
   final VehicleLookupMatch? matched;
 
-  const VehicleLookupResult({this.brand, this.model, this.matched});
+  const VehicleLookupResult({this.brand, this.model, this.licensePlate, this.matched});
 
   factory VehicleLookupResult.fromJson(Map<String, dynamic> json) {
     final matched = json['matched'];
     return VehicleLookupResult(
       brand: _text(json['brand_name']),
       model: _text(json['brand_model']),
+      licensePlate: _text(json['license_plate']),
       matched: matched is Map
           ? VehicleLookupMatch.fromJson(Map<String, dynamic>.from(matched))
           : null,
