@@ -14,6 +14,33 @@ image; its bundle identifier also needs to be included in the signing setup. If 
 unavailable, the notification still displays its text. On Android the image appears in the
 expanded notification when the device can download it.
 
+## Signed iOS build
+
+The manually run **Build signed iOS IPA** GitHub Actions workflow produces an App Store IPA;
+it does not upload to App Store Connect or Device Farm. Before running it, add these repository
+secrets in GitHub Settings > Secrets and variables > Actions:
+
+| Secret | Value |
+| --- | --- |
+| `IOS_DISTRIBUTION_P12_BASE64` | Base64-encoded Apple Distribution `.p12`, including its private key |
+| `IOS_DISTRIBUTION_P12_PASSWORD` | Password used to export the `.p12` |
+| `IOS_APP_PROFILE_BASE64` | Base64-encoded App Store provisioning profile for `com.acho.app.ios` |
+| `IOS_EXTENSION_PROFILE_BASE64` | Base64-encoded App Store provisioning profile for `com.acho.app.ios.NewsNotificationService` |
+
+Both profiles must belong to team `8XDGU24746` and include the distribution certificate. The app
+profile needs production push-notification entitlement. On macOS or Linux, `base64 < file | tr -d
+'\n'` produces a value to paste into a secret; keep these files and values out of the repository
+and chat. The empty private signing repository is not used by this workflow.
+
+Run the workflow from a trusted branch and enter a positive build number not previously uploaded
+for the version in `pubspec.yaml`. Download the IPA from the run's artifacts and upload it using
+Apple Transporter or another supported App Store Connect upload tool. TestFlight processing and
+App Store review happen in App Store Connect. GitHub artifacts expire after seven days.
+
+Release builds use manual signing with `APP_STORE_APP_PROFILE` and
+`APP_STORE_EXTENSION_PROFILE` set to the installed profile UUIDs. Debug builds retain automatic
+signing.
+
 ## Getting Started
 
 This project is a starting point for a Flutter application.
