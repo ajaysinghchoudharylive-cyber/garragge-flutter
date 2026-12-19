@@ -14,6 +14,27 @@ image; its bundle identifier also needs to be included in the signing setup. If 
 unavailable, the notification still displays its text. On Android the image appears in the
 expanded notification when the device can download it.
 
+## Signed iOS build
+
+The manually run **Build signed iOS IPA** workflow in the private `garragge-ios-signing`
+repository produces an App Store IPA; it does not upload to App Store Connect or Device Farm.
+Follow the private repository's README to generate a signing request and configure the required
+GitHub Actions secrets. Keep signing keys, passwords, and profiles out of the repository and chat.
+
+Run the workflow with a trusted Flutter source branch or commit and enter a positive build number
+not previously uploaded for the version in `pubspec.yaml`. Download the IPA from the private
+repository's run artifacts and upload it using Apple Transporter or another supported App Store
+Connect upload tool. TestFlight processing and App Store review happen in App Store Connect.
+GitHub artifacts expire after seven days.
+
+Release builds use manual signing with `APP_STORE_APP_PROFILE` and
+`APP_STORE_EXTENSION_PROFILE` set to the installed profile UUIDs. Debug builds retain automatic
+signing.
+
+The separate **iOS build (unsigned IPA)** workflow keeps an unsigned artifact for manual Device
+Farm uploads. Device Farm normally re-signs the app, removing push-notification and other
+entitlements.
+
 ## Getting Started
 
 This project is a starting point for a Flutter application.
