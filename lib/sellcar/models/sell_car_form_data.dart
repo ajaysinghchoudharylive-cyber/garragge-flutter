@@ -14,9 +14,6 @@ class SellCarFormData {
   /// Colours offered for the chosen model (drives the colour step).
   List<ModelColor> availableColors = [];
 
-  /// Started from the brand screen's "Upload RC & Continue" shortcut: the seller skipped picking
-  /// the car and only sends photos + RC; an admin fills in the details (Android isNeedsRc).
-  bool rcShortcut = false;
   bool lookupFlow = false;
 
   // "Other" picks: the exact option wasn't listed. The typed value goes in the normal field
@@ -24,9 +21,6 @@ class SellCarFormData {
   bool otherModel = false;
   bool otherVariant = false;
   bool otherColor = false;
-
-  /// RC (registration certificate) photo, required when any "Other" option was picked.
-  String? rcImagePath;
 
   // Car Details
   int? registrationYear;
@@ -74,18 +68,13 @@ class SellCarFormData {
 
   SellCarFormData();
 
-  /// True when the ad needs an RC photo (seller picked "Other" for model, variant or colour).
-  bool get requiresRc => rcShortcut || otherModel || otherVariant || otherColor;
-
   bool get hasBrandAndModel =>
       brandName != null &&
       brandName!.isNotEmpty &&
       modelName != null &&
       modelName!.isNotEmpty;
 
-  /// The RC shortcut skips details unless the flow started from a vehicle lookup.
   bool get isReadyToPost =>
-      (requiresRc && !lookupFlow) ||
       hasBrandAndModel &&
       registrationYear != null &&
       carPrice != null &&
@@ -192,12 +181,10 @@ class SellCarFormData {
     variantName = null;
     variantId = null;
     availableColors = [];
-    rcShortcut = false;
     lookupFlow = false;
     otherModel = false;
     otherVariant = false;
     otherColor = false;
-    rcImagePath = null;
     registrationYear = null;
     owner = null;
     carPrice = null;

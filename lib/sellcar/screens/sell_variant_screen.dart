@@ -1,6 +1,5 @@
 import 'package:carsbuzz/sellcar/models/sell_car_models.dart';
 import 'package:carsbuzz/sellcar/screens/sell_details_wizard_screen.dart';
-import 'package:carsbuzz/sellcar/screens/sell_upload_photos_screen.dart';
 import 'package:carsbuzz/sellcar/sell_car_flow.dart';
 import 'package:carsbuzz/sellcar/widgets/sell_ui.dart';
 import 'package:flutter/material.dart';
@@ -106,18 +105,15 @@ class _SellVariantScreenState extends State<SellVariantScreen> {
         context,
         title: 'Your car variant',
         hint: 'e.g. VXi AMT',
-        message:
-            'Enter the variant name. You will need to add a photo of your RC so we can verify it.',
+        message: 'Enter the variant name for your listing.',
       );
       if (typed == null || !mounted) return;
       _flow.selectOtherVariant(typed);
       if (_flow.lookup != null) _flow.applyLookup();
       _flow.syncDraft();
       await Navigator.of(context).push(MaterialPageRoute(
-        settings: RouteSettings(name: _flow.lookup != null ? SellRoutes.wizard : SellRoutes.upload),
-        builder: (_) => _flow.lookup != null
-            ? SellDetailsWizardScreen(flow: _flow)
-            : SellUploadPhotosScreen(flow: _flow),
+        settings: const RouteSettings(name: SellRoutes.wizard),
+        builder: (_) => SellDetailsWizardScreen(flow: _flow),
       ));
     } else {
       _flow.selectVariant(v);

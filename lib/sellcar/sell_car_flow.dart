@@ -1,3 +1,4 @@
+import 'package:carsbuzz/models/car_brand_model.dart';
 import 'package:carsbuzz/sellcar/models/sell_car_form_data.dart';
 import 'package:carsbuzz/sellcar/models/sell_car_models.dart';
 import 'package:carsbuzz/sellcar/models/vehicle_lookup.dart';
@@ -36,6 +37,108 @@ class SellCarFlow {
 
   VehicleLookupMatch? get lookupMatch => lookup?.matched;
 
+  /// Resolve the catalog brand the same way as the Android lookup flow: prefer the server's
+  /// matched id/name, then use an unambiguous whole-word match against the raw RC manufacturer.
+  static CarBrandModel? findLookupBrand(
+    VehicleLookupResult result,
+    List<CarBrandModel> brands,
+  ) {
+    final match = result.matched;
+    if (match?.brandId != null) {
+      for (final brand in brands) {
+        if (brand.id == match!.brandId) return brand;
+      }
+    }
+    final matchedName = match?.brandName?.trim().toLowerCase();
+    if (matchedName != null && matchedName.isNotEmpty) {
+      for (final brand in brands) {
+        if (brand.brandName.trim().toLowerCase() == matchedName) return brand;
+      }
+    }
+
+    Set<String> words(String? value) => (value ?? '')
+        .toLowerCase()
+        .split(RegExp(r'[^a-z0-9]+'))
+        .where((word) => word.isNotEmpty)
+        .toSet();
+
+    final rcWords = words(result.brand);
+    if (rcWords.isEmpty) return null;
+    final scored = <(CarBrandModel, int)>[];
+    final seen = <String>{};
+    for (final brand in brands) {
+      final nameWords = words(brand.brandName);
+      final first = nameWords.firstOrNull;
+      if (first == null ||
+          (first.length < 3 && nameWords.length != 1) ||
+          !rcWords.contains(first)) {
+        continue;
+      }
+      final key = brand.brandName.trim().toLowerCase();
+      if (seen.add(key)) {
+        scored.add((
+          brand,
+          nameWords.where(rcWords.contains).length * 100 + brand.brandName.length,
+        ));
+      }
+    }
+    scored.sort((a, b) => b.$2.compareTo(a.$2));
+    if (scored.isEmpty || (scored.length > 1 && scored[0].$2 == scored[1].$2)) return null;
+    return scored.first.$1;
+  }
+
+  /// Resolve a catalog model by matched id/name, then by the longest catalog name that prefixes
+  /// the RC model text after its brand words (for example "TATA NEXON XM" -> "Nexon").
+  static CarModelItem? findLookupModel(
+    VehicleLookupResult result,
+    String? catalogBrand,
+    List<CarModelItem> models,
+  ) {
+    final match = result.matched;
+    if (match?.modelId != null) {
+      for (final model in models) {
+        if (model.id == match!.modelId) return model;
+      }
+    }
+    final matchedName = match?.modelName?.trim().toLowerCase();
+    if (matchedName != null && matchedName.isNotEmpty) {
+      for (final model in models) {
+        if (model.name.trim().toLowerCase() == matchedName) return model;
+      }
+    }
+
+    String key(String? value) =>
+        (value ?? '').toLowerCase().replaceAll(RegExp(r'[^a-z0-9]'), '');
+    final brandWords = '${catalogBrand ?? ''} ${result.brand ?? ''}'
+        .toLowerCase()
+        .split(RegExp(r'[^a-z0-9]+'))
+        .where((word) => word.length >= 2)
+        .toSet();
+    final words =
+        (result.model ?? '').trim().split(RegExp(r'\s+')).where((w) => w.isNotEmpty);
+    final remaining = words.skipWhile((word) => brandWords.contains(key(word))).toList();
+    final rcKey = key(remaining.join());
+    if (rcKey.isEmpty) return null;
+
+    final matches = <CarModelItem>[];
+    final seen = <String>{};
+    for (final model in models) {
+      final modelKey = key(model.name);
+      if (model.id > 0 &&
+          modelKey.length >= 3 &&
+          rcKey.startsWith(modelKey) &&
+          seen.add(modelKey)) {
+        matches.add(model);
+      }
+    }
+    matches.sort((a, b) => key(b.name).length.compareTo(key(a.name).length));
+    if (matches.isEmpty ||
+        (matches.length > 1 && key(matches[0].name).length == key(matches[1].name).length)) {
+      return null;
+    }
+    return matches.first;
+  }
+
   /// Starts a fresh ad from a vehicle-number lookup.
   void startFromLookup(VehicleLookupResult result, String? brandName) {
     _resetAd();
@@ -66,8 +169,6 @@ class SellCarFlow {
     }
     if ((form.owner ?? '').isEmpty && m.owner != null) {
       form.owner = m.owner;
-      // An RC owner count means a private seller; dealers pick that on the Ownership step.
-      form.ownersType ??= 'Individual';
     }
     final fuel = normalizeFuel(m.fuelType);
     if ((form.fuelType ?? '').isEmpty && fuel != null) form.fuelType = fuel;
@@ -112,7 +213,7 @@ class SellCarFlow {
       case SummaryType.owner:
         return same(m.owner, form.owner);
       case SummaryType.color:
-        return m.color != null && (form.color ?? '').isNotEmpty;
+        return same(m.color, form.color);
       case SummaryType.km:
       case SummaryType.price:
       case SummaryType.city:
@@ -132,7 +233,7 @@ class SellCarFlow {
 
   /// Starts a fresh ad for [brand]. Picking a different brand clears everything after it.
   void selectBrand(String brand) {
-    if (form.brandName != brand || form.rcShortcut) {
+    if (form.brandName != brand) {
       final firstLookupBrand = form.brandName == null ? lookup : null;
       _resetAd();
       lookup = firstLookupBrand;
@@ -158,22 +259,17 @@ class SellCarFlow {
     lookup = null;
   }
 
-  /// "Upload RC & Continue": no car details, only photos + RC.
-  void startRcShortcut(String rcPath) {
-    _resetAd();
-    form.rcShortcut = true;
-    form.rcImagePath = rcPath;
-  }
-
   void selectModel(CarModelItem model) {
+    final isSameModel =
+        !form.otherModel && form.modelName?.toLowerCase() == model.name.toLowerCase();
+    if (!isSameModel) _clearModelDependents();
     form.modelName = model.name;
     form.modelId = model.id;
     form.otherModel = false;
-    form.variantName = null;
-    form.variantId = null;
     form.otherVariant = false;
     form.availableColors = model.colors;
-    if (!model.colors.any((c) => c.name.toLowerCase() == (form.color ?? '').toLowerCase())) {
+    if (!isSameModel &&
+        !model.colors.any((c) => c.name.toLowerCase() == (form.color ?? '').toLowerCase())) {
       form.color = null;
     }
     form.otherColor = false;
@@ -181,16 +277,22 @@ class SellCarFlow {
   }
 
   void selectOtherModel(String typedName) {
+    if (!form.otherModel || form.modelName?.toLowerCase() != typedName.toLowerCase()) {
+      _clearModelDependents();
+    }
     form.modelName = typedName;
     form.modelId = null;
     form.otherModel = true;
     form.variantName = null;
     form.variantId = null;
     form.otherVariant = false;
+    form.otherColor = false;
     form.availableColors = [];
   }
 
   void selectVariant(CarVariantItem variant) {
+    final isSameVariant = form.variantId == variant.id;
+    if (!isSameVariant) _clearVariantDependents();
     form.variantName = variant.name;
     form.variantId = variant.id;
     form.otherVariant = false;
@@ -204,9 +306,37 @@ class SellCarFlow {
   }
 
   void selectOtherVariant(String typedName) {
+    if (!form.otherVariant || form.variantName != typedName) {
+      _clearVariantDependents();
+    }
     form.variantName = typedName;
     form.variantId = null;
     form.otherVariant = true;
+  }
+
+  void _clearModelDependents() {
+    form.variantName = null;
+    form.variantId = null;
+    form.registrationYear = null;
+    form.kmDriven = null;
+    form.color = null;
+    form.owner = null;
+    form.ownersType = null;
+    form.carPrice = null;
+    form.fuelType = null;
+    form.transmission = null;
+    form.bodyType = null;
+    form.otherColor = false;
+  }
+
+  void _clearVariantDependents() {
+    form.registrationYear = null;
+    form.kmDriven = null;
+    form.color = null;
+    form.owner = null;
+    form.ownersType = null;
+    form.carPrice = null;
+    form.otherColor = false;
   }
 
   /// Best-effort draft sync (Android syncRemoteDraft). Never blocks the flow.
