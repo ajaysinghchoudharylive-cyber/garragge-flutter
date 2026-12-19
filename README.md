@@ -18,20 +18,8 @@ expanded notification when the device can download it.
 
 The manually run **Build signed iOS IPA** workflow in the private `garragge-ios-signing`
 repository produces an App Store IPA; it does not upload to App Store Connect or Device Farm.
-Before running it, add these secrets to that private repository under GitHub Settings > Secrets
-and variables > Actions:
-
-| Secret | Value |
-| --- | --- |
-| `IOS_DISTRIBUTION_P12_BASE64` | Base64-encoded Apple Distribution `.p12`, including its private key |
-| `IOS_DISTRIBUTION_P12_PASSWORD` | Password used to export the `.p12` |
-| `IOS_APP_PROFILE_BASE64` | Base64-encoded App Store provisioning profile for `com.acho.app.ios` |
-| `IOS_EXTENSION_PROFILE_BASE64` | Base64-encoded App Store provisioning profile for `com.acho.app.ios.NewsNotificationService` |
-
-Both profiles must belong to team `8XDGU24746` and include the distribution certificate. The app
-profile needs production push-notification entitlement. On macOS or Linux, `base64 < file | tr -d
-'\n'` produces a value to paste into a secret; keep these files and values out of the repository
-and chat.
+Follow the private repository's README to generate a signing request and configure the required
+GitHub Actions secrets. Keep signing keys, passwords, and profiles out of the repository and chat.
 
 Run the workflow with a trusted Flutter source branch or commit and enter a positive build number
 not previously uploaded for the version in `pubspec.yaml`. Download the IPA from the private
