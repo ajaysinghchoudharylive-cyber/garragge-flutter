@@ -1,5 +1,7 @@
 import 'package:carsbuzz/auth/auth_wrapper.dart';
 import 'package:carsbuzz/storage/app_shared_preferences.dart';
+import 'package:carsbuzz/theme/app_colors.dart';
+import 'package:carsbuzz/widgets/legal_links.dart';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -148,18 +150,14 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     leading: const Icon(Icons.privacy_tip),
                     title: const Text('Privacy Policy'),
                     trailing: const Icon(Icons.chevron_right),
-                    onTap: () {
-                      // Navigate to privacy policy
-                    },
+                    onTap: () => openLegalLink(context, AppUrls.privacy),
                   ),
                   const Divider(height: 1),
                   ListTile(
                     leading: const Icon(Icons.description),
                     title: const Text('Terms & Conditions'),
                     trailing: const Icon(Icons.chevron_right),
-                    onTap: () {
-                      // Navigate to terms
-                    },
+                    onTap: () => openLegalLink(context, AppUrls.terms),
                   ),
                 ],
               ),

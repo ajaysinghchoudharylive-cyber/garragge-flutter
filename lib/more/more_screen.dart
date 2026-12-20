@@ -14,11 +14,11 @@ import 'package:carsbuzz/services/account_features_api.dart';
 import 'package:carsbuzz/storage/app_shared_preferences.dart';
 import 'package:carsbuzz/theme/app_colors.dart';
 import 'package:carsbuzz/widgets/app_ui.dart';
+import 'package:carsbuzz/widgets/legal_links.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 /// "More" tab, a port of the Android MeFragment: fragment_profile.xml when logged in,
 /// me_non_login_layout.xml for guests.
@@ -151,9 +151,6 @@ class _MoreScreenState extends State<MoreScreen> {
           OtpScreen(phoneNumber: phone10, origin: LoginOrigin.more, forNameUpdate: true),
     ));
   }
-
-  Future<void> _open(String url) =>
-      launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication);
 
   void _login() {
     Navigator.of(context).push(MaterialPageRoute(
@@ -510,10 +507,10 @@ class _MoreScreenState extends State<MoreScreen> {
           ],
           _divider(),
           _row('ic_privacy_policy', const Color(0xFFF5F3FF), const Color(0xFF8B5CF6), 'Privacy',
-              'Manage your privacy settings', () => _open(AppUrls.privacy)),
+              'Read our privacy policy', () => openLegalLink(context, AppUrls.privacy)),
           _divider(),
           _row('ic_terms_conditions', const Color(0xFFFFFBEB), const Color(0xFFF59E0B), 'Legal',
-              'Terms & conditions and policies', () => _open(AppUrls.terms)),
+              'Terms & conditions and policies', () => openLegalLink(context, AppUrls.terms)),
         ],
       ),
     );
