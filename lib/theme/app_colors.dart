@@ -37,7 +37,7 @@ class AppColors {
 /// Web URLs used by the Android app (rest/Constants.kt).
 class AppUrls {
   AppUrls._();
-  static const String privacy = 'https://cars.garagge.in/privacy-policy';
-  static const String terms = 'https://cars.garagge.in/terms-and-conditions';
+  static const String privacy = 'https://garragge.com/privacy-policy';
+  static const String terms = 'https://garragge.com/terms-and-conditions';
   static const String newsWebBase = 'https://www.garragge.com';
 }

@@ -3,10 +3,10 @@ import 'package:carsbuzz/login/otp_screen.dart';
 import 'package:carsbuzz/theme/app_colors.dart';
 import 'package:carsbuzz/widgets/app_logo.dart';
 import 'package:carsbuzz/widgets/app_ui.dart';
+import 'package:carsbuzz/widgets/legal_links.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 /// "Login or Signup" screen, a port of the Android FragmentLoginScreen (fragment_login_layout.xml).
 /// The OTP is sent on the next screen, exactly like Android.
@@ -22,9 +22,9 @@ class LoginScreen extends StatefulWidget {
 class _LoginScreenState extends State<LoginScreen> {
   final TextEditingController _phoneController = TextEditingController();
   late final TapGestureRecognizer _termsTap = TapGestureRecognizer()
-    ..onTap = () => _open(AppUrls.terms);
+    ..onTap = () => openLegalLink(context, AppUrls.terms);
   late final TapGestureRecognizer _privacyTap = TapGestureRecognizer()
-    ..onTap = () => _open(AppUrls.privacy);
+    ..onTap = () => openLegalLink(context, AppUrls.privacy);
 
   @override
   void dispose() {
@@ -32,10 +32,6 @@ class _LoginScreenState extends State<LoginScreen> {
     _termsTap.dispose();
     _privacyTap.dispose();
     super.dispose();
-  }
-
-  Future<void> _open(String url) async {
-    await launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication);
   }
 
   void _onContinue() {
